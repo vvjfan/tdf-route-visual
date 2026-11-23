@@ -1,5 +1,6 @@
 import type { Stage } from '../data/tdf2026';
 import { STAGES_2026 } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
 
 interface WebGLFallbackMapProps {
   activeStage: number;
@@ -51,10 +52,12 @@ export function WebGLFallbackMap({
   matchingStages,
   onSelectStage,
 }: WebGLFallbackMapProps) {
+  const { t } = useI18n();
+
   return (
     <div
       className="relative w-full h-full flex items-center justify-center bg-[var(--paper)] overflow-hidden select-none"
-      aria-label="2D Cartographic Fallback Map of Tour de France 2026"
+      aria-label={t.fallbackMap.ariaLabel}
     >
       <svg
         viewBox="0 0 1000 880"

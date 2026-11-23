@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Check, Download, Route } from 'lucide-react';
 import type { Stage } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
+import { formatClimbCategory, getLocalizedStage } from '../i18n/tdf2026Zh';
 import {
   downloadStageRoute,
   extractStageSegment,
@@ -10,24 +12,27 @@ import {
 interface RouteExportPanelProps {
   stage: Stage;
   range: [number, number];
-  selectedPresetLabel: string | null;
-  onChangeRange: (next: [number, number], presetLabel: string | null) => void;
+  selectedPresetClimbIndex: number | null;
+  onChangeRange: (next: [number, number], presetClimbIndex: number | null) => void;
 }
 
-const FORMAT_OPTIONS: { id: RouteExportFormat; label: string; hint: string }[] = [
-  { id: 'gpx', label: 'GPX 1.1', hint: 'Garmin · Wahoo · Komoot · Strava' },
-  { id: 'tcx', label: 'TCX', hint: 'Garmin Courses · Rouvy · Tacx' },
-  { id: 'geojson', label: 'GeoJSON', hint: 'GIS · Custom Mapping Apps' },
+const FORMAT_OPTIONS: { id: RouteExportFormat; label: string }[] = [
+  { id: 'gpx', label: 'GPX 1.1' },
+  { id: 'tcx', label: 'TCX' },
+  { id: 'geojson', label: 'GeoJSON' },
 ];
 
 export function RouteExportPanel({
   stage,
   range,
-  selectedPresetLabel,
+  selectedPresetClimbIndex,
   onChangeRange,
 }: RouteExportPanelProps) {
+  const { locale, t } = useI18n();
   const [format, setFormat] = useState<RouteExportFormat>('gpx');
   const [exportedFile, setExportedFile] = useState<string | null>(null);
+
+  const locStage = useMemo(() => getLocalizedStage(stage, locale), [stage, locale]);
 
   const segment = useMemo(
     () => extractStageSegment(stage, range[0], range[1]),
@@ -35,9 +40,14 @@ export function RouteExportPanel({
   );
 
   const isFullStage = range[0] <= 0.15 && range[1] >= stage.distanceKm - 0.15;
+  const selectedClimbLoc =
+    selectedPresetClimbIndex !== null ? locStage.climbs[selectedPresetClimbIndex] : undefined;
+  const selectedClimbCanonical =
+    selectedPresetClimbIndex !== null ? stage.climbs[selectedPresetClimbIndex] : undefined;
+
   const activeLabel = isFullStage
-    ? 'Full Stage'
-    : selectedPresetLabel ?? `${segment.startKm.toFixed(1)}–${segment.endKm.toFixed(1)} km`;
+    ? t.routeExport.fullStageLabel
+    : selectedClimbLoc?.name ?? `${segment.startKm.toFixed(1)}–${segment.endKm.toFixed(1)} km`;
 
   const handleDownload = () => {
     const filename = downloadStageRoute(
@@ -45,7 +55,8 @@ export function RouteExportPanel({
       format,
       range[0],
       range[1],
-      selectedPresetLabel ?? undefined,
+      activeLabel,
+      isFullStage ? undefined : selectedClimbCanonical?.name,
     );
     setExportedFile(filename);
     window.setTimeout(() => {
@@ -55,7 +66,7 @@ export function RouteExportPanel({
 
   return (
     <section
-      aria-label="Export Route Segment for Bike Computer or Virtual Cycling"
+      aria-label={t.routeExport.sectionAria}
       className="rounded-xl border border-[var(--ink-hairline-strong)] bg-[var(--paper)] p-4 space-y-4"
     >
       {/* Header */}
@@ -63,10 +74,10 @@ export function RouteExportPanel({
         <div>
           <div className="flex items-center gap-1.5 font-mono-telemetry text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
             <Route className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export Route · Cycling Computer &amp; Trainer</span>
+            <span>{t.routeExport.heading}</span>
           </div>
           <p className="mt-0.5 font-mono-telemetry text-[10px] text-[var(--ink-muted)]">
-            Garmin Edge · Wahoo ELEMNT · Karoo · Rouvy · Tacx · Strava · Komoot
+            {t.routeExport.devicesSubtitle}
           </p>
         </div>
       </div>
@@ -74,7 +85,7 @@ export function RouteExportPanel({
       {/* Quick Segment Presets */}
       <div>
         <span className="block font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)] mb-1.5">
-          Segment Preset
+          {t.routeExport.segmentPreset}
         </span>
         <div className="flex flex-wrap gap-1.5">
           <button
@@ -86,32 +97,28 @@ export function RouteExportPanel({
                 : 'border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] hover:border-[var(--ink)]'
             }`}
           >
-            Full Stage ({stage.distanceKm.toFixed(1)} km)
+            {t.routeExport.fullStageButton(stage.distanceKm.toFixed(1))}
           </button>
 
-          {stage.climbs.map((climb, idx) => {
+          {locStage.climbs.map((climb, idx) => {
             const cStart = Number(Math.max(0, climb.kmMarker - climb.lengthKm).toFixed(1));
             const cEnd = Number(Math.min(stage.distanceKm, climb.kmMarker).toFixed(1));
             const adjustedStart =
               cEnd - cStart < 1 ? Number(Math.max(0, cEnd - 1.0).toFixed(1)) : cStart;
-            const isSelected =
-              !isFullStage &&
-              selectedPresetLabel === climb.name &&
-              Math.abs(range[0] - adjustedStart) < 0.3 &&
-              Math.abs(range[1] - cEnd) < 0.3;
+            const isSelected = !isFullStage && selectedPresetClimbIndex === idx;
 
             return (
               <button
                 key={`${climb.name}-${idx}`}
                 type="button"
-                onClick={() => onChangeRange([adjustedStart, cEnd], climb.name)}
+                onClick={() => onChangeRange([adjustedStart, cEnd], idx)}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono-telemetry text-[10px] transition-colors cursor-pointer ${
                   isSelected
                     ? 'border-[var(--pois)] bg-[var(--pois)] text-white'
                     : 'border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] hover:border-[var(--ink)]'
                 }`}
               >
-                <span className="font-bold">{climb.category}</span>
+                <span className="font-bold">{formatClimbCategory(climb.category, locale)}</span>
                 <span className="truncate max-w-[165px]">{climb.name}</span>
                 <span className="opacity-75">· {climb.lengthKm}km</span>
               </button>
@@ -125,7 +132,7 @@ export function RouteExportPanel({
         <div>
           <div className="flex items-center justify-between font-mono-telemetry text-[10px] mb-1">
             <label htmlFor={`seg-start-${stage.number}`} className="text-[var(--ink-muted)] uppercase">
-              Start KM
+              {t.routeExport.startKmLabel}
             </label>
             <span className="font-semibold text-[var(--ink)]">{range[0].toFixed(1)} km</span>
           </div>
@@ -147,7 +154,7 @@ export function RouteExportPanel({
         <div>
           <div className="flex items-center justify-between font-mono-telemetry text-[10px] mb-1">
             <label htmlFor={`seg-end-${stage.number}`} className="text-[var(--ink-muted)] uppercase">
-              End KM
+              {t.routeExport.endKmLabel}
             </label>
             <span className="font-semibold text-[var(--ink)]">{range[1].toFixed(1)} km</span>
           </div>
@@ -173,23 +180,29 @@ export function RouteExportPanel({
       {/* Segment Telemetry Preview */}
       <dl className="grid grid-cols-2 sm:grid-cols-4 border border-[var(--ink-hairline)] rounded-lg bg-[var(--paper-elevated)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--ink-hairline)] font-mono-telemetry">
         <div className="px-2.5 py-2">
-          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">Slice Dist</dt>
+          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">
+            {t.routeExport.sliceDist}
+          </dt>
           <dd className="text-xs font-semibold text-[var(--ink)]">{segment.distanceKm} km</dd>
         </div>
         <div className="px-2.5 py-2">
-          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">Slice D+</dt>
+          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">
+            {t.routeExport.sliceGain}
+          </dt>
           <dd className="text-xs font-semibold text-[var(--ink)]">
             {segment.elevationGainM.toLocaleString()} m
           </dd>
         </div>
         <div className="px-2.5 py-2">
-          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">Elev Span</dt>
+          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">
+            {t.routeExport.elevSpan}
+          </dt>
           <dd className="text-xs font-semibold text-[var(--ink)]">
             {segment.minEleM}–{segment.maxEleM}m
           </dd>
         </div>
         <div className="px-2.5 py-2">
-          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">GPS Pts</dt>
+          <dt className="text-[9px] uppercase text-[var(--ink-muted)]">{t.routeExport.gpsPts}</dt>
           <dd className="text-xs font-semibold text-[var(--ink)]">{segment.trackpoints.length}</dd>
         </div>
       </dl>
@@ -197,21 +210,24 @@ export function RouteExportPanel({
       {/* Format Selector + Download CTA */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="inline-flex rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] p-0.5">
-          {FORMAT_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setFormat(opt.id)}
-              title={opt.hint}
-              className={`rounded-full px-3 py-1 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                format === opt.id
-                  ? 'bg-[var(--ink)] text-[var(--paper-elevated)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {FORMAT_OPTIONS.map((opt) => {
+            const hint = t.routeExport.formatHints[opt.id];
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setFormat(opt.id)}
+                title={hint}
+                className={`rounded-full px-3 py-1 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  format === opt.id
+                    ? 'bg-[var(--ink)] text-[var(--paper-elevated)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
         <button
@@ -221,7 +237,7 @@ export function RouteExportPanel({
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="truncate max-w-[230px]">
-            Download {format.toUpperCase()} — {activeLabel}
+            {t.routeExport.downloadCta(format.toUpperCase(), activeLabel)}
           </span>
         </button>
       </div>
@@ -231,11 +247,11 @@ export function RouteExportPanel({
         {exportedFile ? (
           <p className="inline-flex items-center gap-1.5 font-mono-telemetry text-[10px] font-medium text-[var(--vert)]">
             <Check className="h-3 w-3" aria-hidden="true" />
-            <span>Exported {exportedFile} — ready to import into your device or trainer</span>
+            <span>{t.routeExport.exportedStatus(exportedFile)}</span>
           </p>
         ) : (
           <p className="font-mono-telemetry text-[10px] text-[var(--ink-muted)]">
-            {FORMAT_OPTIONS.find((f) => f.id === format)?.hint}
+            {t.routeExport.formatHints[format]}
           </p>
         )}
       </div>

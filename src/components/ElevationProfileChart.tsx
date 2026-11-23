@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { buildElevationProfile, type ClimbCategory, type Stage } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
+import { formatClimbCategory, getLocalizedStage } from '../i18n/tdf2026Zh';
 
 interface ElevationProfileChartProps {
   stage: Stage;
@@ -24,6 +26,8 @@ export function ElevationProfileChart({
   stage,
   selectedRange,
 }: ElevationProfileChartProps) {
+  const { locale, t } = useI18n();
+  const locStage = useMemo(() => getLocalizedStage(stage, locale), [stage, locale]);
   const points = useMemo(() => buildElevationProfile(stage), [stage]);
   const [activeIdx, setActiveIdx] = useState<number>(() =>
     Math.floor(points.length * 0.65),
@@ -75,12 +79,12 @@ export function ElevationProfileChart({
 
   // Check if cursor is near a categorized climb
   const activeClimb = useMemo(() => {
-    return stage.climbs.find(
+    return locStage.climbs.find(
       (c) =>
         current.km <= c.kmMarker + 1.5 &&
         current.km >= c.kmMarker - Math.max(2.5, c.lengthKm),
     );
-  }, [stage.climbs, current.km]);
+  }, [locStage.climbs, current.km]);
 
   const handlePointer = (clientX: number, rect: DOMRect) => {
     const relX = clientX - rect.left;
@@ -106,16 +110,16 @@ export function ElevationProfileChart({
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2 border-b border-[var(--ink-hairline)]">
         <div className="flex items-center gap-3 font-mono-telemetry text-xs">
           <div>
-            <span className="text-[var(--ink-muted)] mr-1">KM</span>
+            <span className="text-[var(--ink-muted)] mr-1">{t.chart.kmLabel}</span>
             <span className="font-semibold text-[var(--ink)]">{current.km.toFixed(1)}</span>
             <span className="text-[var(--ink-muted)]">/{stage.distanceKm}</span>
           </div>
           <div className="border-l border-[var(--ink-hairline)] pl-3">
-            <span className="text-[var(--ink-muted)] mr-1">ALT</span>
+            <span className="text-[var(--ink-muted)] mr-1">{t.chart.altLabel}</span>
             <span className="font-semibold text-[var(--ink)]">{current.altitudeM} m</span>
           </div>
           <div className="border-l border-[var(--ink-hairline)] pl-3">
-            <span className="text-[var(--ink-muted)] mr-1">GRAD</span>
+            <span className="text-[var(--ink-muted)] mr-1">{t.chart.gradLabel}</span>
             <span
               className={`font-semibold ${
                 current.gradientPct >= 6
@@ -131,7 +135,9 @@ export function ElevationProfileChart({
         </div>
 
         <span className="font-mono-telemetry text-[11px] text-[var(--ink-muted)] truncate max-w-[220px]">
-          {activeClimb ? `${activeClimb.name} (${activeClimb.category})` : 'Hover or scrub profile'}
+          {activeClimb
+            ? `${activeClimb.name} (${formatClimbCategory(activeClimb.category, locale)})`
+            : t.chart.hoverHint}
         </span>
       </div>
 
@@ -139,11 +145,15 @@ export function ElevationProfileChart({
       <div
         role="slider"
         tabIndex={0}
-        aria-label={`Interactive elevation profile for Stage ${stage.number}`}
+        aria-label={t.chart.sliderAria(stage.number)}
         aria-valuemin={0}
         aria-valuemax={stage.distanceKm}
         aria-valuenow={current.km}
-        aria-valuetext={`${current.km} km, ${current.altitudeM} meters altitude, ${current.gradientPct}% gradient`}
+        aria-valuetext={t.chart.sliderValueText(
+          current.km,
+          current.altitudeM,
+          current.gradientPct,
+        )}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
             e.preventDefault();
@@ -218,7 +228,7 @@ export function ElevationProfileChart({
                 textAnchor="start"
                 className="fill-[#A81B1B] font-mono-telemetry text-[8px] font-semibold uppercase"
               >
-                START
+                {t.chart.segmentStart}
               </text>
               <text
                 x={Math.min(width - padR - 4, segEndX - 4)}
@@ -226,7 +236,7 @@ export function ElevationProfileChart({
                 textAnchor="end"
                 className="fill-[#A81B1B] font-mono-telemetry text-[8px] font-semibold uppercase"
               >
-                END
+                {t.chart.segmentEnd}
               </text>
             </g>
           )}
@@ -275,14 +285,14 @@ export function ElevationProfileChart({
                   rx="6.5"
                   fill={catColor}
                 />
-                <text
-                  x={cx}
-                  y={Math.max(4, cy - badgeOffset - 13) + 9.5}
-                  textAnchor="middle"
-                  className="fill-white font-mono-telemetry text-[8.5px] font-bold"
-                >
-                  {climb.category}
-                </text>
+                  <text
+                    x={cx}
+                    y={Math.max(4, cy - badgeOffset - 13) + 9.5}
+                    textAnchor="middle"
+                    className="fill-white font-mono-telemetry text-[8.5px] font-bold"
+                  >
+                    {formatClimbCategory(climb.category, locale, true)}
+                  </text>
               </g>
             );
           })}
@@ -313,7 +323,7 @@ export function ElevationProfileChart({
             textAnchor="start"
             className="fill-[var(--ink-muted)] font-mono-telemetry text-[9px]"
           >
-            0 km · {stage.startTown}
+            0 km · {locStage.startTown}
           </text>
           <text
             x={width - padR}
@@ -321,7 +331,7 @@ export function ElevationProfileChart({
             textAnchor="end"
             className="fill-[var(--ink-muted)] font-mono-telemetry text-[9px]"
           >
-            {stage.distanceKm} km · {stage.finishTown}
+            {stage.distanceKm} km · {locStage.finishTown}
           </text>
         </svg>
       </div>

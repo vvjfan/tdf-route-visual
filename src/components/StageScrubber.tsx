@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { STAGES_2026, type Stage } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
+import { getLocalizedStage } from '../i18n/tdf2026Zh';
 
 export type ScrubberFilter = 'all' | 'mountain' | 'hilly' | 'flat' | 'tt' | 'watchlist';
 
@@ -12,15 +14,6 @@ interface StageScrubberProps {
   onChangeFilter: (filter: ScrubberFilter) => void;
 }
 
-const FILTER_OPTIONS: { id: ScrubberFilter; label: string; shortLabel: string }[] = [
-  { id: 'all', label: 'All (21)', shortLabel: 'All' },
-  { id: 'mountain', label: 'Mountain', shortLabel: 'Mtn' },
-  { id: 'hilly', label: 'Hilly', shortLabel: 'Hilly' },
-  { id: 'flat', label: 'Flat', shortLabel: 'Flat' },
-  { id: 'tt', label: 'Time Trials', shortLabel: 'TT' },
-  { id: 'watchlist', label: '★ Watchlist', shortLabel: '★' },
-];
-
 export function StageScrubber({
   activeStage,
   activeFilter,
@@ -29,6 +22,7 @@ export function StageScrubber({
   onSelectStage,
   onChangeFilter,
 }: StageScrubberProps) {
+  const { locale, t } = useI18n();
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const [hoveredStage, setHoveredStage] = useState<Stage | null>(null);
@@ -53,27 +47,29 @@ export function StageScrubber({
     }
   };
 
+  const hoveredLoc = hoveredStage ? getLocalizedStage(hoveredStage, locale) : null;
+
   return (
     <nav
-      aria-label="21-Stage Elevation Scrubber"
+      aria-label={t.scrubber.navAria}
       className="pointer-events-auto fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ink-hairline-strong)] bg-[var(--glass-elevated)] backdrop-blur-md"
     >
       {/* Hover preview pill */}
-      {hoveredStage && (
+      {hoveredStage && hoveredLoc && (
         <div
           className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1 text-[11px] font-mono-telemetry text-[var(--paper-elevated)] shadow-md whitespace-nowrap"
           role="status"
         >
           <span className="text-[var(--jaune)] font-semibold">
-            E{String(hoveredStage.number).padStart(2, '0')}
+            {t.scrubber.hoverStageCode(hoveredStage.number)}
           </span>
           <span>
-            {hoveredStage.startTown} → {hoveredStage.finishTown}
+            {hoveredLoc.startTown} → {hoveredLoc.finishTown}
           </span>
           <span className="text-white/60">·</span>
           <span>{hoveredStage.distanceKm} km</span>
           <span className="text-white/60">·</span>
-          <span>{hoveredStage.elevationGainM.toLocaleString()} m D+</span>
+          <span>{t.scrubber.hoverGain(hoveredStage.elevationGainM.toLocaleString())}</span>
         </div>
       )}
 
@@ -81,12 +77,16 @@ export function StageScrubber({
         {/* Compact filter tabs */}
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--ink-hairline)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex items-center gap-1 w-full sm:w-auto justify-between sm:justify-start">
-            {FILTER_OPTIONS.map((opt) => {
+            {t.scrubber.filters.map((opt) => {
               const selected = activeFilter === opt.id;
               const desktopLabel =
-                opt.id === 'watchlist' ? `★ Watchlist (${watchlist.size})` : opt.label;
+                opt.id === 'watchlist'
+                  ? t.scrubber.watchlistDesktopLabel(watchlist.size)
+                  : opt.label;
               const mobileLabel =
-                opt.id === 'watchlist' ? `★ (${watchlist.size})` : opt.shortLabel;
+                opt.id === 'watchlist'
+                  ? t.scrubber.watchlistMobileLabel(watchlist.size)
+                  : opt.shortLabel;
               return (
                 <button
                   key={opt.id}
@@ -106,7 +106,7 @@ export function StageScrubber({
           </div>
 
           <span className="hidden md:inline font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)] shrink-0">
-            Drag or Click Horizon · 00–21
+            {t.scrubber.dragHint}
           </span>
         </div>
 
@@ -135,7 +135,7 @@ export function StageScrubber({
                 ? 'bg-[var(--jaune)]/30 text-[var(--ink)]'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
             }`}
-            aria-label="Overview 00"
+            aria-label={t.scrubber.overviewAria}
             aria-current={activeStage === 0 ? 'page' : undefined}
           >
             <span
@@ -149,11 +149,13 @@ export function StageScrubber({
           </button>
 
           {STAGES_2026.map((stage) => {
+            const locStage = getLocalizedStage(stage, locale);
             const isActive = activeStage === stage.number;
             const isMatch = !matchingStages || matchingStages.has(stage.number);
             const isStarred = watchlist.has(stage.number);
             const barPx = Math.max(8, Math.round((stage.elevationGainM / 5600) * 32));
             const showRestAfter = stage.number === 9 || stage.number === 15;
+            const restIdx = stage.number === 9 ? 1 : 2;
 
             return (
               <div key={stage.number} className="contents">
@@ -163,7 +165,12 @@ export function StageScrubber({
                   onClick={() => onSelectStage(stage.number)}
                   onMouseEnter={() => setHoveredStage(stage)}
                   onMouseLeave={() => setHoveredStage(null)}
-                  aria-label={`Stage ${stage.number}: ${stage.startTown} to ${stage.finishTown}, ${stage.elevationGainM}m gain`}
+                  aria-label={t.scrubber.stageAria(
+                    stage.number,
+                    locStage.startTown,
+                    locStage.finishTown,
+                    stage.elevationGainM,
+                  )}
                   aria-current={isActive ? 'page' : undefined}
                   className={`group relative flex-1 min-w-0 h-full flex flex-col items-center justify-end pb-0.5 rounded-t transition-opacity cursor-pointer ${
                     isMatch ? 'opacity-100' : 'opacity-25 hover:opacity-70'
@@ -199,12 +206,12 @@ export function StageScrubber({
                 {showRestAfter && (
                   <div
                     className="hidden sm:flex flex-col items-center justify-end h-full px-1 text-[var(--ink-muted)]"
-                    title={stage.number === 9 ? 'Rest Day 1 · Jul 13' : 'Rest Day 2 · Jul 20'}
+                    title={t.scrubber.restDayTitle(restIdx)}
                     aria-hidden="true"
                   >
                     <span className="w-px h-6 bg-[var(--ink-hairline-strong)] mb-1" />
                     <span className="font-mono-telemetry text-[8px] uppercase opacity-70">
-                      {stage.number === 9 ? 'R1' : 'R2'}
+                      {t.scrubber.restDayShort(restIdx)}
                     </span>
                   </div>
                 )}

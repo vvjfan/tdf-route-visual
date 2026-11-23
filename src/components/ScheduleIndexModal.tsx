@@ -14,8 +14,13 @@ import {
   buildElevationProfile,
   buildSparklineSvgPath,
   getStageTypeAccent,
-  getStageTypeLabel,
 } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  getLocalizedRestDay,
+  getLocalizedStage,
+  getLocalizedStageTypeLabel,
+} from '../i18n/tdf2026Zh';
 import { downloadFullTourIcs } from '../utils/icsExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
 import { attachLightDismiss, closeTopLayer } from '../utils/topLayer';
@@ -34,13 +39,13 @@ interface ScheduleIndexModalProps {
   onRequestClose: () => void;
 }
 
-const TABS: { id: ScrubberFilter; label: string }[] = [
-  { id: 'all', label: 'All Stages' },
-  { id: 'mountain', label: 'Mountain' },
-  { id: 'hilly', label: 'Hilly' },
-  { id: 'flat', label: 'Flat' },
-  { id: 'tt', label: 'Time Trials' },
-  { id: 'watchlist', label: '★ Watchlist' },
+const FILTER_TAB_ORDER: ScrubberFilter[] = [
+  'all',
+  'mountain',
+  'hilly',
+  'flat',
+  'tt',
+  'watchlist',
 ];
 
 export function ScheduleIndexModal({
@@ -55,6 +60,7 @@ export function ScheduleIndexModal({
   onOpenDossier,
   onRequestClose,
 }: ScheduleIndexModalProps) {
+  const { locale, t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
@@ -102,13 +108,19 @@ export function ScheduleIndexModal({
       if (filter === 'watchlist' && !watchlist.has(s.number)) return false;
 
       if (!q) return true;
-      const climbNames = s.climbs.map((c) => c.name.toLowerCase()).join(' ');
+      const zh = getLocalizedStage(s, 'zh-CN');
+      const climbNamesEn = s.climbs.map((c) => c.name.toLowerCase()).join(' ');
+      const climbNamesZh = zh.climbs.map((c) => c.name.toLowerCase()).join(' ');
       return (
         s.startTown.toLowerCase().includes(q) ||
         s.finishTown.toLowerCase().includes(q) ||
         s.region.toLowerCase().includes(q) ||
-        String(s.number) === q ||
-        climbNames.includes(q)
+        climbNamesEn.includes(q) ||
+        zh.startTown.toLowerCase().includes(q) ||
+        zh.finishTown.toLowerCase().includes(q) ||
+        zh.region.toLowerCase().includes(q) ||
+        climbNamesZh.includes(q) ||
+        String(s.number) === q
       );
     });
   }, [filter, watchlist, query]);
@@ -137,32 +149,36 @@ export function ScheduleIndexModal({
           <div>
             <div className="flex items-center gap-2 font-mono-telemetry text-[11px] uppercase tracking-[0.18em] text-[var(--ink-muted)]">
               <span className="inline-block h-2.5 w-2.5 bg-[var(--jaune)] border border-[var(--ink)]" />
-              <span>Tour de France 2026 · 113e Édition</span>
+              <span>{t.scheduleModal.eyebrow}</span>
             </div>
             <h2
               id="schedule-index-title"
-              className="mt-1 font-serif-editorial text-3xl sm:text-4xl leading-none tracking-tight text-[var(--ink)]"
+              className={`mt-1 font-serif-editorial tracking-tight text-[var(--ink)] ${
+                locale === 'zh-CN'
+                  ? 'text-2xl sm:text-3xl leading-[1.22]'
+                  : 'text-3xl sm:text-4xl leading-none'
+              }`}
             >
-              Official Race Schedule Index
+              {t.scheduleModal.title}
             </h2>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => downloadFullTourIcs(STAGES_2026)}
+              onClick={() => downloadFullTourIcs(STAGES_2026, locale)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Export Full Tour (.ics)</span>
-              <span className="sm:hidden">.ics</span>
+              <span className="hidden sm:inline">{t.scheduleModal.exportFullIcs}</span>
+              <span className="sm:hidden">{t.scheduleModal.exportFullIcsShort}</span>
             </button>
 
             <button
               ref={closeBtnRef}
               type="button"
               onClick={onRequestClose}
-              aria-label="Close Schedule Index"
+              aria-label={t.scheduleModal.closeAria}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -173,15 +189,17 @@ export function ScheduleIndexModal({
         {/* Search + Filter Bar */}
         <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {TABS.map((tab) => {
-              const selected = filter === tab.id;
+            {FILTER_TAB_ORDER.map((tabId) => {
+              const selected = filter === tabId;
               const label =
-                tab.id === 'watchlist' ? `★ Watchlist (${watchlist.size})` : tab.label;
+                tabId === 'watchlist'
+                  ? t.scheduleModal.watchlistTabLabel(watchlist.size)
+                  : t.scheduleModal.tabs[tabId];
               return (
                 <button
-                  key={tab.id}
+                  key={tabId}
                   type="button"
-                  onClick={() => onChangeFilter(tab.id)}
+                  onClick={() => onChangeFilter(tabId)}
                   className={`rounded-full px-3 py-1 font-mono-telemetry text-[11px] uppercase tracking-[0.08em] border transition-colors cursor-pointer ${
                     selected
                       ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-elevated)]'
@@ -204,19 +222,19 @@ export function ScheduleIndexModal({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="City, col, or stage #..."
-                aria-label="Filter stages by city, mountain col, or stage number"
+                placeholder={t.scheduleModal.searchPlaceholder}
+                aria-label={t.scheduleModal.searchAria}
                 className="w-full rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] py-1.5 pl-8 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
               />
             </div>
 
             <div className="hidden sm:flex items-center gap-2 font-mono-telemetry text-[11px] text-[var(--ink-muted)] whitespace-nowrap">
               <span className="font-semibold text-[var(--ink)]">{filteredStages.length}</span>
-              <span>stages</span>
+              <span>{t.scheduleModal.stagesUnit}</span>
               <span>·</span>
               <span>{totalKm.toFixed(0)} km</span>
               <span>·</span>
-              <span>{totalGain.toLocaleString()} m D+</span>
+              <span>{t.scheduleModal.gainLabel(totalGain.toLocaleString())}</span>
             </div>
           </div>
         </div>
@@ -227,12 +245,12 @@ export function ScheduleIndexModal({
         {filteredStages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <p className="font-serif-editorial text-2xl text-[var(--ink)]">
-              No stages match your current filter.
+              {t.scheduleModal.emptyTitle}
             </p>
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
               {filter === 'watchlist'
-                ? 'Star stages from the map HUD, Dossier, or table to build your personal Watchlist.'
-                : 'Clear the search query or switch back to All Stages.'}
+                ? t.scheduleModal.emptyWatchlistHint
+                : t.scheduleModal.emptyFilterHint}
             </p>
             <button
               type="button"
@@ -242,12 +260,13 @@ export function ScheduleIndexModal({
               }}
               className="mt-4 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-4 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
             >
-              Reset Filters
+              {t.scheduleModal.resetFilters}
             </button>
           </div>
         ) : (
           <div className="divide-y divide-[var(--ink-hairline)]">
             {filteredStages.map((stage) => {
+              const locStage = getLocalizedStage(stage, locale);
               const isCurrent = stage.number === activeStage;
               const isStarred = watchlist.has(stage.number);
               const accent = getStageTypeAccent(stage.type);
@@ -257,10 +276,12 @@ export function ScheduleIndexModal({
                 stage.dateIso,
                 stage.startTimeCest,
                 stage.finishTimeCest,
+                locale,
               );
-              const restAfter = showRestDays
+              const rawRestAfter = showRestDays
                 ? REST_DAYS.find((r) => r.afterStage === stage.number)
                 : undefined;
+              const restAfter = rawRestAfter ? getLocalizedRestDay(rawRestAfter, locale) : undefined;
 
               return (
                 <div key={stage.number}>
@@ -275,7 +296,7 @@ export function ScheduleIndexModal({
                         type="button"
                         onClick={() => onToggleWatch(stage.number)}
                         aria-pressed={isStarred}
-                        aria-label={`Toggle Watchlist for Stage ${stage.number}`}
+                        aria-label={t.scheduleModal.toggleWatchAria(stage.number)}
                         className="p-1 rounded-full hover:bg-[var(--paper-sunk)] transition-colors cursor-pointer"
                       >
                         <Star
@@ -295,24 +316,30 @@ export function ScheduleIndexModal({
                     {/* Route, Date & Climbs */}
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-serif-editorial text-xl sm:text-[1.35rem] leading-tight text-[var(--ink)]">
-                          {stage.startTown} → {stage.finishTown}
+                        <span
+                          className={`font-serif-editorial text-[var(--ink)] ${
+                            locale === 'zh-CN'
+                              ? 'text-lg sm:text-[1.2rem] leading-[1.25]'
+                              : 'text-xl sm:text-[1.35rem] leading-tight'
+                          }`}
+                        >
+                          {locStage.startTown} → {locStage.finishTown}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-telemetry text-[10px] uppercase tracking-wider ${accent.badgeBg} ${accent.badgeText}`}
                         >
-                          {getStageTypeLabel(stage.type)}
+                          {getLocalizedStageTypeLabel(stage.type, locale)}
                         </span>
                         {stage.isSummitFinish && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-1.5 py-0.5 font-mono-telemetry text-[9px] font-semibold uppercase">
                             <Mountain className="h-2.5 w-2.5" aria-hidden="true" />
-                            Summit
+                            {t.scheduleModal.summitBadge}
                           </span>
                         )}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
-                        <span className="text-[var(--ink)]">{stage.dateLabel}</span>
+                        <span className="text-[var(--ink)]">{locStage.dateLabel}</span>
                         <span>·</span>
                         <span>{times.cestRange}</span>
                         {showDualTime && !times.isSameTimezone && (
@@ -322,7 +349,7 @@ export function ScheduleIndexModal({
                           </span>
                         )}
                         <span className="hidden sm:inline">·</span>
-                        <span className="hidden sm:inline">{stage.region}</span>
+                        <span className="hidden sm:inline">{locStage.region}</span>
                       </div>
                     </div>
 
@@ -332,7 +359,7 @@ export function ScheduleIndexModal({
                         {stage.distanceKm.toFixed(1)} km
                       </span>
                       <span className="text-[11px] text-[var(--ink-muted)]">
-                        {stage.elevationGainM.toLocaleString()} m D+
+                        {t.scheduleModal.gainLabel(stage.elevationGainM.toLocaleString())}
                       </span>
                     </div>
 
@@ -362,7 +389,7 @@ export function ScheduleIndexModal({
                         className="inline-flex items-center gap-1 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--jaune)] cursor-pointer"
                       >
                         <Compass className="h-3 w-3" aria-hidden="true" />
-                        <span>Fly</span>
+                        <span>{t.scheduleModal.flyAction}</span>
                       </button>
                       <button
                         type="button"
@@ -370,7 +397,7 @@ export function ScheduleIndexModal({
                         className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 text-[11px] font-medium text-[var(--paper-elevated)] transition-colors hover:bg-[#2A2925] cursor-pointer"
                       >
                         <FileText className="h-3 w-3" aria-hidden="true" />
-                        <span>Dossier</span>
+                        <span>{t.scheduleModal.dossierAction}</span>
                       </button>
                     </div>
                   </div>
@@ -379,7 +406,7 @@ export function ScheduleIndexModal({
                     <div className="my-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--ink-hairline-strong)] bg-[var(--paper)] px-3.5 py-2 font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
                       <div className="flex items-center gap-2">
                         <span className="rounded bg-[var(--paper-sunk)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--ink)]">
-                          Rest Day
+                          {t.scheduleModal.restDayBadge}
                         </span>
                         <span className="font-medium text-[var(--ink)]">
                           {restAfter.dateLabel}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Locale } from '../i18n/messages';
 
 interface TemporalPlainDateLike {
   toString(): string;
@@ -77,9 +78,9 @@ export interface FormattedStageTimes {
   raceDateLabel: string;
 }
 
-function getTimeZoneAbbr(tz: string, date: Date): string {
+function getTimeZoneAbbr(tz: string, date: Date, intlLocale: string): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const parts = new Intl.DateTimeFormat(intlLocale, {
       timeZone: tz,
       timeZoneName: 'short',
     }).formatToParts(date);
@@ -106,11 +107,14 @@ export function formatStageScheduleTimes(
   dateIso: string,
   startCest: string,
   finishCest: string,
+  locale: Locale = 'en',
 ): FormattedStageTimes {
   const raceTz = 'Europe/Paris';
   const localTz = getUserTimeZone();
   const isSameTimezone = localTz === raceTz;
   const cestRange = `${startCest} – ${finishCest} CEST`;
+  const intlLocale = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
+  const daySuffix = locale === 'zh-CN' ? '天' : 'd';
 
   const TemporalApi = getGlobalTemporal();
 
@@ -133,16 +137,16 @@ export function formatStageScheduleTimes(
       hour12: false,
     };
 
-    const startStr = startLocal.toLocaleString(undefined, fmtOpts);
-    const finishStr = finishLocal.toLocaleString(undefined, fmtOpts);
+    const startStr = startLocal.toLocaleString(intlLocale, fmtOpts);
+    const finishStr = finishLocal.toLocaleString(intlLocale, fmtOpts);
     const refDate = new Date(startRace.epochMilliseconds);
-    const localTzAbbr = getTimeZoneAbbr(localTz, refDate);
+    const localTzAbbr = getTimeZoneAbbr(localTz, refDate, intlLocale);
 
     const dayDiff = startLocal.toPlainDate().since(startRace.toPlainDate()).days;
     const dayOffsetLabel =
-      dayDiff > 0 ? `+${dayDiff}d` : dayDiff < 0 ? `${dayDiff}d` : null;
+      dayDiff > 0 ? `+${dayDiff}${daySuffix}` : dayDiff < 0 ? `${dayDiff}${daySuffix}` : null;
 
-    const raceDateLabel = new Intl.DateTimeFormat('en-US', {
+    const raceDateLabel = new Intl.DateTimeFormat(intlLocale, {
       timeZone: raceTz,
       weekday: 'short',
       month: 'short',
@@ -165,23 +169,23 @@ export function formatStageScheduleTimes(
   const startUtc = new Date(`${dateIso}T${startCest}:00+02:00`);
   const finishUtc = new Date(`${dateIso}T${finishCest}:00+02:00`);
 
-  const timeFmt = new Intl.DateTimeFormat(undefined, {
+  const timeFmt = new Intl.DateTimeFormat(intlLocale, {
     timeZone: localTz,
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   });
 
-  const localTzAbbr = getTimeZoneAbbr(localTz, startUtc);
+  const localTzAbbr = getTimeZoneAbbr(localTz, startUtc, intlLocale);
   const raceDayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: raceTz });
   const localDayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: localTz });
   const rDay = raceDayFmt.format(startUtc);
   const lDay = localDayFmt.format(startUtc);
   let dayOffsetLabel: string | null = null;
-  if (lDay > rDay) dayOffsetLabel = '+1d';
-  else if (lDay < rDay) dayOffsetLabel = '-1d';
+  if (lDay > rDay) dayOffsetLabel = `+1${daySuffix}`;
+  else if (lDay < rDay) dayOffsetLabel = `-1${daySuffix}`;
 
-  const raceDateLabel = new Intl.DateTimeFormat('en-US', {
+  const raceDateLabel = new Intl.DateTimeFormat(intlLocale, {
     timeZone: raceTz,
     weekday: 'short',
     month: 'short',

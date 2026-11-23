@@ -10,6 +10,9 @@ import { TopBar } from './components/TopBar';
 import { WebGLFallbackMap } from './components/WebGLFallbackMap';
 import { STAGES_2026 } from './data/tdf2026';
 import { useWatchlist } from './hooks/useWatchlist';
+import { useI18n } from './i18n/I18nContext';
+import { MESSAGES } from './i18n/messages';
+import { formatClimbCategory, getLocalizedStage } from './i18n/tdf2026Zh';
 import {
   AlpineMapEngine,
   type ActiveMarkerSpec,
@@ -29,6 +32,7 @@ export function App() {
   const [hasUserOrbited, setHasUserOrbited] = useState(false);
   const [isTopDown, setIsTopDown] = useState(false);
 
+  const { locale, t } = useI18n();
   const { watchlist, toggleWatch, isWatched, count: watchlistCount } = useWatchlist();
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -36,12 +40,20 @@ export function App() {
   const geoLabelRef = useRef<HTMLSpanElement>(null);
   const markerDomRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const modalOpenRef = useRef(false);
+  const localeRef = useRef(locale);
+  const lastCursorGeoRef = useRef<{ lon: number; lat: number; elevM: number } | null>(null);
 
+  localeRef.current = locale;
   modalOpenRef.current = isIndexOpen || isDossierOpen;
 
   const currentStageObj = useMemo(
     () => STAGES_2026.find((s) => s.number === activeStage) ?? null,
     [activeStage],
+  );
+
+  const localizedMarkerStage = useMemo(
+    () => (currentStageObj ? getLocalizedStage(currentStageObj, locale) : null),
+    [currentStageObj, locale],
   );
 
   const dossierStageObj = useMemo(
@@ -81,10 +93,10 @@ export function App() {
         }
       },
       onCursorGeoMove: (lon, lat, elevM) => {
+        lastCursorGeoRef.current = { lon, lat, elevM };
         const labelEl = geoLabelRef.current;
         if (!labelEl) return;
-        const ew = lon >= 0 ? 'E' : 'W';
-        labelEl.textContent = `${lat.toFixed(2)}°N · ${Math.abs(lon).toFixed(2)}°${ew} · ${elevM} M`;
+        labelEl.textContent = MESSAGES[localeRef.current].app.formatGeoCursor(lat, lon, elevM);
       },
       onUserOrbitChange: (orbited) => {
         setHasUserOrbited(orbited);
@@ -103,6 +115,16 @@ export function App() {
       engineRef.current = null;
     };
   }, []);
+
+  // Sync geo telemetry label immediately when locale changes
+  useEffect(() => {
+    const labelEl = geoLabelRef.current;
+    if (!labelEl) return;
+    const geo = lastCursorGeoRef.current;
+    labelEl.textContent = geo
+      ? t.app.formatGeoCursor(geo.lat, geo.lon, geo.elevM)
+      : t.app.geoDefaultLabel;
+  }, [t]);
 
   // Sync active stage with 3D engine
   useEffect(() => {
@@ -207,7 +229,7 @@ export function App() {
           className={`relative w-full h-full ${
             webglError ? '' : 'cursor-grab active:cursor-grabbing'
           }`}
-          aria-label="Interactive 3D Topographic Map of Tour de France 2026. Drag to pan, right-drag to orbit 3D, scroll to zoom."
+          aria-label={t.app.mapAriaLabel}
         >
           {webglError && (
             <WebGLFallbackMap
@@ -224,40 +246,59 @@ export function App() {
             className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
             aria-hidden="true"
           >
-            {markerSpecs.map((m) => (
-              <div
-                key={m.id}
-                ref={(el) => {
-                  if (el) markerDomRefs.current.set(m.id, el);
-                  else markerDomRefs.current.delete(m.id);
-                }}
-                style={{ opacity: 0, willChange: 'transform, opacity' }}
-                className="absolute left-0 top-0 -translate-x-1/2 -translate-y-full pb-2 transition-opacity duration-200"
-              >
+            {markerSpecs.map((m) => {
+              let pinLabel = m.label;
+              let pinSublabel = m.sublabel;
+              if (localizedMarkerStage && localizedMarkerStage.number === m.stageNumber) {
+                if (m.kind === 'start') {
+                  pinLabel = localizedMarkerStage.startTown;
+                  pinSublabel = t.app.pinStart(m.altitudeM);
+                } else if (m.kind === 'finish') {
+                  pinLabel = localizedMarkerStage.finishTown;
+                  pinSublabel = m.isSummitFinish
+                    ? t.app.pinSummit(m.altitudeM)
+                    : t.app.pinFinish(m.altitudeM);
+                } else if (m.kind === 'climb' && m.climbIndex !== undefined) {
+                  pinLabel = localizedMarkerStage.climbs[m.climbIndex]?.name ?? m.label;
+                  pinSublabel = `${m.altitudeM}m`;
+                }
+              }
+
+              return (
                 <div
-                  className={`flex items-center gap-1.5 rounded-full border px-2 sm:px-2.5 py-0.5 sm:py-1 shadow-sm backdrop-blur-sm whitespace-nowrap max-w-[144px] sm:max-w-none ${
-                    m.kind === 'finish'
-                      ? 'border-[var(--ink)] bg-[var(--jaune)] text-[var(--ink)]'
-                      : m.kind === 'climb'
-                        ? 'border-[var(--pois)] bg-[var(--paper-elevated)]/95 text-[var(--ink)]'
-                        : 'border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)]/92 text-[var(--ink)]'
-                  }`}
+                  key={m.id}
+                  ref={(el) => {
+                    if (el) markerDomRefs.current.set(m.id, el);
+                    else markerDomRefs.current.delete(m.id);
+                  }}
+                  style={{ opacity: 0, willChange: 'transform, opacity' }}
+                  className="absolute left-0 top-0 -translate-x-1/2 -translate-y-full pb-2 transition-opacity duration-200"
                 >
-                  {m.kind === 'climb' && m.category && (
-                    <span className="shrink-0 rounded-full bg-[var(--pois)] px-1.5 py-0.2 font-mono-telemetry text-[9px] font-bold text-white">
-                      {m.category}
+                  <div
+                    className={`flex items-center gap-1.5 rounded-full border px-2 sm:px-2.5 py-0.5 sm:py-1 shadow-sm backdrop-blur-sm whitespace-nowrap max-w-[144px] sm:max-w-none ${
+                      m.kind === 'finish'
+                        ? 'border-[var(--ink)] bg-[var(--jaune)] text-[var(--ink)]'
+                        : m.kind === 'climb'
+                          ? 'border-[var(--pois)] bg-[var(--paper-elevated)]/95 text-[var(--ink)]'
+                          : 'border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)]/92 text-[var(--ink)]'
+                    }`}
+                  >
+                    {m.kind === 'climb' && m.category && (
+                      <span className="shrink-0 rounded-full bg-[var(--pois)] px-1.5 py-0.2 font-mono-telemetry text-[9px] font-bold text-white">
+                        {formatClimbCategory(m.category, locale)}
+                      </span>
+                    )}
+                    <span className="text-[10px] sm:text-[11px] font-semibold tracking-tight truncate">
+                      {pinLabel}
                     </span>
-                  )}
-                  <span className="text-[10px] sm:text-[11px] font-semibold tracking-tight truncate">
-                    {m.label}
-                  </span>
-                  <span className="hidden sm:inline font-mono-telemetry text-[9px] opacity-75 shrink-0">
-                    {m.sublabel}
-                  </span>
+                    <span className="hidden sm:inline font-mono-telemetry text-[9px] opacity-75 shrink-0">
+                      {pinSublabel}
+                    </span>
+                  </div>
+                  <div className="mx-auto h-2 w-px bg-[var(--ink)]/50" />
                 </div>
-                <div className="mx-auto h-2 w-px bg-[var(--ink)]/50" />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>

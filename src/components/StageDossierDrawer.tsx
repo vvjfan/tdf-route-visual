@@ -9,11 +9,13 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { getStageTypeAccent, type Stage } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
 import {
-  getStageTypeAccent,
-  getStageTypeLabel,
-  type Stage,
-} from '../data/tdf2026';
+  formatClimbCategory,
+  getLocalizedStage,
+  getLocalizedStageTypeLabel,
+} from '../i18n/tdf2026Zh';
 import { downloadStageIcs } from '../utils/icsExport';
 import { extractStageSegment } from '../utils/routeExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
@@ -128,8 +130,9 @@ function StageDossierBody({
   onFlyAndClose,
   onRequestClose,
 }: StageDossierBodyProps) {
+  const { locale, t } = useI18n();
   const [exportRange, setExportRange] = useState<[number, number]>([0, stage.distanceKm]);
-  const [selectedPresetLabel, setSelectedPresetLabel] = useState<string | null>(null);
+  const [selectedPresetClimbIndex, setSelectedPresetClimbIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -146,11 +149,13 @@ function StageDossierBody({
     }
   }, [open, stage, exportRange, onHighlightSegment]);
 
+  const locStage = getLocalizedStage(stage, locale);
   const accent = getStageTypeAccent(stage.type);
   const times = formatStageScheduleTimes(
     stage.dateIso,
     stage.startTimeCest,
     stage.finishTimeCest,
+    locale,
   );
 
   return (
@@ -160,7 +165,7 @@ function StageDossierBody({
         <div className="flex items-center gap-2">
           <span className="inline-block h-2.5 w-2.5 bg-[var(--jaune)] border border-[var(--ink)]" />
           <span className="font-mono-telemetry text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
-            Dossier · Étape {String(stage.number).padStart(2, '0')} / 21
+            {t.dossier.headerTitle(stage.number)}
           </span>
         </div>
 
@@ -169,7 +174,7 @@ function StageDossierBody({
             type="button"
             disabled={stage.number <= 1}
             onClick={() => onSelectStage(stage.number - 1)}
-            aria-label="Previous stage dossier"
+            aria-label={t.dossier.prevAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -179,7 +184,7 @@ function StageDossierBody({
             type="button"
             disabled={stage.number >= 21}
             onClick={() => onSelectStage(stage.number + 1)}
-            aria-label="Next stage dossier"
+            aria-label={t.dossier.nextAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -189,7 +194,7 @@ function StageDossierBody({
             type="button"
             onClick={() => onToggleWatch(stage.number)}
             aria-pressed={isWatched}
-            aria-label={isWatched ? 'Remove from Watchlist' : 'Add to Watchlist'}
+            aria-label={isWatched ? t.dossier.removeWatchAria : t.dossier.addWatchAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] transition-colors hover:border-[var(--ink)] cursor-pointer"
           >
             <Star
@@ -206,7 +211,7 @@ function StageDossierBody({
             ref={closeBtnRef}
             type="button"
             onClick={onRequestClose}
-            aria-label="Close Stage Dossier"
+            aria-label={t.dossier.closeAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-elevated)] transition-colors hover:bg-[#2A2925] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -222,28 +227,35 @@ function StageDossierBody({
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono-telemetry text-[10px] uppercase tracking-wider ${accent.badgeBg} ${accent.badgeText}`}
             >
-              {getStageTypeLabel(stage.type)}
+              {getLocalizedStageTypeLabel(stage.type, locale)}
             </span>
             {stage.isSummitFinish && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-2.5 py-0.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider text-[var(--ink)]">
                 <Mountain className="h-3 w-3" aria-hidden="true" />
-                Summit Finish
+                {t.dossier.summitFinish}
               </span>
             )}
             <span className="font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
-              {stage.region}
+              {locStage.region}
             </span>
           </div>
 
           <h2
             id="dossier-stage-title"
-            className="mt-2.5 font-serif-editorial text-3xl sm:text-4xl leading-[1.02] tracking-tight text-[var(--ink)]"
+            className={`mt-2.5 font-serif-editorial tracking-tight text-[var(--ink)] ${
+              locale === 'zh-CN'
+                ? 'text-2xl sm:text-3xl leading-[1.24]'
+                : 'text-3xl sm:text-4xl leading-[1.02]'
+            }`}
           >
-            {stage.startTown} <span className="italic text-[var(--ink-muted)]">→</span>{' '}
-            {stage.finishTown}
+            {locStage.startTown}{' '}
+            <span className={`text-[var(--ink-muted)] ${locale === 'zh-CN' ? '' : 'italic'}`}>
+              →
+            </span>{' '}
+            {locStage.finishTown}
           </h2>
 
-          <p className="mt-1.5 text-sm font-medium text-[var(--ink-muted)]">{stage.headline}</p>
+          <p className="mt-1.5 text-sm font-medium text-[var(--ink-muted)]">{locStage.headline}</p>
         </div>
 
         {/* Dual Timezone Schedule Box */}
@@ -251,22 +263,24 @@ function StageDossierBody({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--ink-hairline)]">
             <div className="flex items-center gap-2 font-mono-telemetry text-xs font-semibold text-[var(--ink)]">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{stage.dateLabel} · Race Schedule</span>
+              <span>
+                {locStage.dateLabel} · {t.dossier.raceScheduleSuffix}
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => downloadStageIcs(stage)}
+              onClick={() => downloadStageIcs(stage, locale)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3 w-3" aria-hidden="true" />
-              <span>Add Stage (.ics)</span>
+              <span>{t.dossier.addStageIcs}</span>
             </button>
           </div>
 
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono-telemetry text-xs">
             <div>
               <span className="block text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                France Race Time (Europe/Paris)
+                {t.dossier.franceRaceTime}
               </span>
               <span className="mt-0.5 block font-semibold text-[var(--ink)]">
                 {times.cestRange}
@@ -274,7 +288,7 @@ function StageDossierBody({
             </div>
             <div className="sm:border-l sm:border-[var(--ink-hairline)] sm:pl-3">
               <span className="block text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Your Local Time ({times.localTzName})
+                {t.dossier.yourLocalTime(times.localTzName)}
               </span>
               <span className="mt-0.5 block font-semibold text-[var(--jaune-ink)]">
                 {times.localRange}
@@ -288,7 +302,7 @@ function StageDossierBody({
         <dl className="grid grid-cols-2 sm:grid-cols-4 border border-[var(--ink-hairline-strong)] rounded-xl overflow-hidden bg-[var(--paper-elevated)]">
           <div className="p-3 border-b sm:border-b-0 border-r border-[var(--ink-hairline)]">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Distance
+              {t.dossier.metricDistance}
             </dt>
             <dd className="mt-0.5 font-mono-telemetry text-base font-semibold text-[var(--ink)]">
               {stage.distanceKm.toFixed(1)} km
@@ -296,7 +310,7 @@ function StageDossierBody({
           </div>
           <div className="p-3 border-b sm:border-b-0 sm:border-r border-[var(--ink-hairline)]">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Vertical D+
+              {t.dossier.metricGain}
             </dt>
             <dd className="mt-0.5 font-mono-telemetry text-base font-semibold text-[var(--ink)]">
               {stage.elevationGainM.toLocaleString()} m
@@ -304,7 +318,7 @@ function StageDossierBody({
           </div>
           <div className="p-3 border-r border-[var(--ink-hairline)]">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Start Alt
+              {t.dossier.metricStartAlt}
             </dt>
             <dd className="mt-0.5 font-mono-telemetry text-base font-semibold text-[var(--ink)]">
               {stage.startAltitudeM} m
@@ -312,7 +326,7 @@ function StageDossierBody({
           </div>
           <div className="p-3">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Finish Alt
+              {t.dossier.metricFinishAlt}
             </dt>
             <dd className="mt-0.5 font-mono-telemetry text-base font-semibold text-[var(--ink)]">
               {stage.finishAltitudeM} m
@@ -323,7 +337,7 @@ function StageDossierBody({
         {/* Interactive 2D Elevation & Gradient Scrubber */}
         <div>
           <h3 className="font-mono-telemetry text-[11px] uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-2">
-            2D Elevation &amp; Gradient Profile
+            {t.dossier.elevationHeading}
           </h3>
           <ElevationProfileChart
             key={stage.number}
@@ -336,41 +350,50 @@ function StageDossierBody({
         <RouteExportPanel
           stage={stage}
           range={exportRange}
-          selectedPresetLabel={selectedPresetLabel}
-          onChangeRange={(next, label) => {
+          selectedPresetClimbIndex={selectedPresetClimbIndex}
+          onChangeRange={(next, climbIdx) => {
             setExportRange(next);
-            setSelectedPresetLabel(label);
+            setSelectedPresetClimbIndex(climbIdx);
           }}
         />
 
         {/* Categorized Climbs Table */}
         <div>
           <h3 className="font-mono-telemetry text-[11px] uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-2">
-            Categorized Climbs ({stage.climbs.length})
+            {t.dossier.climbsHeading(locStage.climbs.length)}
           </h3>
-          {stage.climbs.length === 0 ? (
+          {locStage.climbs.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--ink-hairline-strong)] bg-[var(--paper)]/70 p-4 text-xs text-[var(--ink-muted)]">
-              No categorized mountain passes on this stage — fast sprinter transition favoring
-              organized lead-out trains.
+              {t.dossier.noClimbsNotice}
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)]">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--ink-hairline)] bg-[var(--paper)] font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-                    <th className="py-2 pl-3 pr-2">Cat</th>
-                    <th className="py-2 px-2">Climb</th>
-                    <th className="py-2 px-2 text-right">KM</th>
-                    <th className="py-2 px-2 text-right">Length</th>
-                    <th className="py-2 pl-2 pr-3 text-right">Summit</th>
+                    <th scope="col" className="py-2 pl-3 pr-2">
+                      {t.dossier.colCat}
+                    </th>
+                    <th scope="col" className="py-2 px-2">
+                      {t.dossier.colClimb}
+                    </th>
+                    <th scope="col" className="py-2 px-2 text-right">
+                      {t.dossier.colKm}
+                    </th>
+                    <th scope="col" className="py-2 px-2 text-right">
+                      {t.dossier.colLength}
+                    </th>
+                    <th scope="col" className="py-2 pl-2 pr-3 text-right">
+                      {t.dossier.colSummit}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ink-hairline)] text-xs">
-                  {stage.climbs.map((climb, i) => (
+                  {locStage.climbs.map((climb, i) => (
                     <tr key={`${climb.name}-${i}`}>
                       <td className="py-2.5 pl-3 pr-2">
                         <span
-                          className={`inline-flex items-center justify-center min-w-[26px] rounded-full px-1.5 py-0.5 font-mono-telemetry text-[10px] font-bold ${
+                          className={`inline-flex items-center justify-center min-w-[28px] whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono-telemetry text-[10px] font-bold ${
                             climb.category === 'HC'
                               ? 'bg-[var(--pois)] text-white'
                               : climb.category === '1'
@@ -378,14 +401,14 @@ function StageDossierBody({
                                 : 'bg-[var(--paper-sunk)] text-[var(--ink)]'
                           }`}
                         >
-                          {climb.category}
+                          {formatClimbCategory(climb.category, locale)}
                         </span>
                       </td>
                       <td className="py-2.5 px-2 font-medium text-[var(--ink)]">
                         {climb.name}
                         {climb.isSummitFinish && (
                           <span className="ml-1.5 font-mono-telemetry text-[9px] uppercase text-[var(--jaune-ink)]">
-                            · Finish
+                            {t.dossier.climbFinishTag}
                           </span>
                         )}
                       </td>
@@ -410,15 +433,15 @@ function StageDossierBody({
         <div className="space-y-3 border-t border-[var(--ink-hairline)] pt-4">
           <div>
             <h3 className="font-mono-telemetry text-[11px] uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-1.5">
-              Route Overview
+              {t.dossier.routeOverview}
             </h3>
-            <p className="text-sm leading-relaxed text-[var(--ink)]">{stage.summary}</p>
+            <p className="text-sm leading-relaxed text-[var(--ink)]">{locStage.summary}</p>
           </div>
           <div className="rounded-xl border-l-2 border-[var(--ink)] bg-[var(--paper)] p-3.5">
             <h4 className="font-mono-telemetry text-[10px] uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-1">
-              Tactical Outlook
+              {t.dossier.tacticalOutlook}
             </h4>
-            <p className="text-xs leading-relaxed text-[var(--ink)]">{stage.tacticalNote}</p>
+            <p className="text-xs leading-relaxed text-[var(--ink)]">{locStage.tacticalNote}</p>
           </div>
         </div>
       </div>
@@ -431,11 +454,11 @@ function StageDossierBody({
           className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition-transform hover:-translate-y-0.5 cursor-pointer"
         >
           <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Fly Camera to Stage {String(stage.number).padStart(2, '0')}</span>
+          <span>{t.dossier.flyToStage(stage.number)}</span>
         </button>
 
         <span className="font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
-          Esc to close
+          {t.dossier.escToClose}
         </span>
       </div>
     </>

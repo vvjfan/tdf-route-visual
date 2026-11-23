@@ -1,4 +1,10 @@
 import type { Stage } from '../data/tdf2026';
+import { MESSAGES, type Locale } from '../i18n/messages';
+import {
+  formatClimbCategory,
+  getLocalizedStage,
+  getLocalizedStageTypeLabel,
+} from '../i18n/tdf2026Zh';
 
 function escapeIcsText(value: string): string {
   return value
@@ -18,20 +24,32 @@ function toIcsUtcTimestamp(dateIso: string, timeCest: string): string {
   );
 }
 
-function buildStageVEvent(stage: Stage, stamp: string): string {
+function buildStageVEvent(stage: Stage, stamp: string, locale: Locale): string {
+  const locStage = getLocalizedStage(stage, locale);
+  const m = MESSAGES[locale].ics;
+  const typeLabel =
+    locale === 'zh-CN'
+      ? getLocalizedStageTypeLabel(stage.type, locale)
+      : stage.type.toUpperCase();
+
   const climbsSummary =
-    stage.climbs.length > 0
-      ? `Key Cols: ${stage.climbs
-          .map((c) => `${c.name} (${c.category}, ${c.altitudeM}m)`)
-          .join(', ')}`
-      : 'Flat / Sprinter Terrain';
+    locStage.climbs.length > 0
+      ? m.descKeyCols(
+          locStage.climbs
+            .map(
+              (c) =>
+                `${c.name} (${formatClimbCategory(c.category, locale)}, ${c.altitudeM}m)`,
+            )
+            .join(locale === 'zh-CN' ? '、' : ', '),
+        )
+      : m.descFlatTerrain;
 
   const description = [
-    `Tour de France 2026 (113e Edition) — Stage ${stage.number} (${stage.type.toUpperCase()})`,
-    `Route: ${stage.startTown} -> ${stage.finishTown}`,
-    `Distance: ${stage.distanceKm} km | Elevation Gain: ${stage.elevationGainM} m`,
+    m.descEdition(stage.number, typeLabel),
+    m.descRoute(locStage.startTown, locStage.finishTown),
+    m.descMetrics(stage.distanceKm, stage.elevationGainM),
     climbsSummary,
-    stage.summary,
+    locStage.summary,
   ].join('\n');
 
   const lines = [
@@ -41,9 +59,9 @@ function buildStageVEvent(stage: Stage, stamp: string): string {
     `DTSTART:${toIcsUtcTimestamp(stage.dateIso, stage.startTimeCest)}`,
     `DTEND:${toIcsUtcTimestamp(stage.dateIso, stage.finishTimeCest)}`,
     `SUMMARY:${escapeIcsText(
-      `TDF 2026 Stage ${stage.number}: ${stage.startTown} → ${stage.finishTown} (${stage.distanceKm} km)`,
+      m.stageEventTitle(stage.number, locStage.startTown, locStage.finishTown, stage.distanceKm),
     )}`,
-    `LOCATION:${escapeIcsText(`${stage.startTown} to ${stage.finishTown}`)}`,
+    `LOCATION:${escapeIcsText(m.location(locStage.startTown, locStage.finishTown))}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     'END:VEVENT',
   ];
@@ -63,7 +81,7 @@ function triggerIcsDownload(filename: string, content: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadStageIcs(stage: Stage): void {
+export function downloadStageIcs(stage: Stage, locale: Locale = 'en'): void {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
@@ -71,10 +89,10 @@ export function downloadStageIcs(stage: Stage): void {
   const calendar = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TDF 2026 Cartographic Schedule//EN',
+    `PRODID:${MESSAGES[locale].ics.prodId}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    buildStageVEvent(stage, stamp),
+    buildStageVEvent(stage, stamp, locale),
     'END:VCALENDAR',
   ].join('\r\n');
 
@@ -84,19 +102,19 @@ export function downloadStageIcs(stage: Stage): void {
   );
 }
 
-export function downloadFullTourIcs(stages: Stage[]): void {
+export function downloadFullTourIcs(stages: Stage[], locale: Locale = 'en'): void {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
 
-  const events = stages.map((s) => buildStageVEvent(s, stamp)).join('\r\n');
+  const events = stages.map((s) => buildStageVEvent(s, stamp, locale)).join('\r\n');
   const calendar = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TDF 2026 Cartographic Schedule//EN',
+    `PRODID:${MESSAGES[locale].ics.prodId}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:Tour de France 2026 (113e Edition)',
+    `X-WR-CALNAME:${MESSAGES[locale].ics.calName}`,
     events,
     'END:VCALENDAR',
   ].join('\r\n');

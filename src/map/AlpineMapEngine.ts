@@ -1,16 +1,20 @@
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import mlcontour from 'maplibre-contour';
-import { STAGES_2026, type Stage } from '../data/tdf2026';
+import { STAGES_2026, type ClimbCategory, type Stage } from '../data/tdf2026';
 import stageRoutesJson from '../data/stageRoutes2026.json';
 import { buildSwissAlpineStyle, type DemSourceInstance } from './swissAlpineStyle';
 
 export interface ActiveMarkerSpec {
   id: string;
+  stageNumber: number;
   kind: 'start' | 'finish' | 'climb';
   label: string;
   sublabel: string;
-  category?: string;
+  altitudeM: number;
+  isSummitFinish?: boolean;
+  climbIndex?: number;
+  category?: ClimbCategory;
   lonLat: [number, number];
 }
 
@@ -69,20 +73,25 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
   if (!sameTown) {
     markers.push({
       id: `s${stage.number}-start`,
+      stageNumber: stage.number,
       kind: 'start',
       label: stage.startTown,
       sublabel: `START · ${stage.startAltitudeM}m`,
+      altitudeM: stage.startAltitudeM,
       lonLat: startCoord,
     });
   }
 
   markers.push({
     id: `s${stage.number}-finish`,
+    stageNumber: stage.number,
     kind: 'finish',
     label: stage.finishTown,
     sublabel: stage.isSummitFinish
       ? `SUMMIT · ${stage.finishAltitudeM}m`
       : `FINISH · ${stage.finishAltitudeM}m`,
+    altitudeM: stage.finishAltitudeM,
+    isSummitFinish: stage.isSummitFinish,
     lonLat: finishCoord,
   });
 
@@ -97,9 +106,12 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
   rankedClimbs.forEach((climb, idx) => {
     markers.push({
       id: `s${stage.number}-climb-${idx}`,
+      stageNumber: stage.number,
       kind: 'climb',
       label: climb.name,
       sublabel: `${climb.altitudeM}m`,
+      altitudeM: climb.altitudeM,
+      climbIndex: stage.climbs.indexOf(climb),
       category: climb.category,
       lonLat: climb.lonLat,
     });

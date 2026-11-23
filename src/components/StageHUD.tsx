@@ -10,13 +10,17 @@ import {
   Star,
 } from 'lucide-react';
 import {
-  TOUR_METADATA,
   buildElevationProfile,
   buildSparklineSvgPath,
   getStageTypeAccent,
-  getStageTypeLabel,
   type Stage,
 } from '../data/tdf2026';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  getLocalizedStage,
+  getLocalizedStageTypeLabel,
+  getLocalizedTourMetadata,
+} from '../i18n/tdf2026Zh';
 import { downloadStageIcs } from '../utils/icsExport';
 import { downloadStageRoute } from '../utils/routeExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
@@ -43,6 +47,8 @@ export function StageHUD({
   onOpenIndex,
 }: StageHUDProps) {
   useTemporalReady();
+  const { locale, t } = useI18n();
+  const metadata = getLocalizedTourMetadata(locale);
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,7 +70,7 @@ export function StageHUD({
   if (activeStage === 0 || !stage) {
     return (
       <section
-        aria-label="Tour de France 2026 Overview"
+        aria-label={t.stageHud.overviewAria}
         className="pointer-events-none fixed inset-x-0 top-20 bottom-32 z-20 flex flex-col justify-center px-5 sm:px-9 lg:px-12"
       >
         <div
@@ -74,46 +80,58 @@ export function StageHUD({
           <div className="flex items-center gap-2 mb-3">
             <span className="inline-block h-2 w-2 rounded-full bg-[var(--jaune)] ring-1 ring-[var(--ink)]" />
             <span className="font-mono-telemetry text-[11px] uppercase tracking-[0.2em] text-[var(--ink-muted)]">
-              {TOUR_METADATA.edition} · {TOUR_METADATA.datesLabel}
+              {metadata.edition} · {metadata.datesLabel}
             </span>
           </div>
 
-          <h1 className="font-serif-editorial text-4xl sm:text-5xl lg:text-[3.5rem] leading-[0.94] tracking-tight text-[var(--ink)]">
-            La Grande Boucle
-            <span className="block italic font-normal text-[var(--ink-muted)] mt-1">
-              Barcelona to Paris
+          <h1
+            className={`font-serif-editorial tracking-tight text-[var(--ink)] ${
+              locale === 'zh-CN'
+                ? 'text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.2]'
+                : 'text-4xl sm:text-5xl lg:text-[3.5rem] leading-[0.94]'
+            }`}
+          >
+            {t.stageHud.heroLine1}
+            <span
+              className={`block font-normal text-[var(--ink-muted)] mt-1 ${
+                locale === 'zh-CN' ? 'text-2xl sm:text-3xl' : 'italic'
+              }`}
+            >
+              {t.stageHud.heroLine2}
             </span>
           </h1>
 
           <p className="mt-4 text-sm leading-relaxed text-[var(--ink-muted)]">
-            Explore the complete 21-stage 2026 route sculpted across Catalonia, the Pyrenees,
-            Massif Central, Vosges, and a double Alpe d’Huez Alpine climax.
+            {t.stageHud.heroBody}
           </p>
 
           <dl className="mt-5 grid grid-cols-3 border-y border-[var(--ink-hairline)] py-3">
             <div>
               <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Stages
+                {t.stageHud.statStages}
               </dt>
               <dd className="font-mono-telemetry text-base font-semibold text-[var(--ink)] mt-0.5">
-                21 <span className="text-[11px] font-normal text-[var(--ink-muted)]">+ 2 Rest</span>
+                21{' '}
+                <span className="text-[11px] font-normal text-[var(--ink-muted)]">
+                  {t.stageHud.statRestSuffix}
+                </span>
               </dd>
             </div>
             <div className="border-l border-[var(--ink-hairline)] pl-3">
               <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Distance
+                {t.stageHud.statDistance}
               </dt>
               <dd className="font-mono-telemetry text-base font-semibold text-[var(--ink)] mt-0.5">
-                {TOUR_METADATA.totalDistanceKm.toLocaleString()}{' '}
+                {metadata.totalDistanceKm.toLocaleString()}{' '}
                 <span className="text-[11px] font-normal text-[var(--ink-muted)]">km</span>
               </dd>
             </div>
             <div className="border-l border-[var(--ink-hairline)] pl-3">
               <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Climbing
+                {t.stageHud.statClimbing}
               </dt>
               <dd className="font-mono-telemetry text-base font-semibold text-[var(--ink)] mt-0.5">
-                {TOUR_METADATA.totalElevationGainM.toLocaleString()}{' '}
+                {metadata.totalElevationGainM.toLocaleString()}{' '}
                 <span className="text-[11px] font-normal text-[var(--ink-muted)]">m</span>
               </dd>
             </div>
@@ -125,7 +143,7 @@ export function StageHUD({
               onClick={() => onSelectStage(1)}
               className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-4 py-2 text-xs font-semibold tracking-wide text-[var(--ink)] transition-transform hover:-translate-y-0.5 cursor-pointer"
             >
-              <span>Begin Stage 01</span>
+              <span>{t.stageHud.beginStage01}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
 
@@ -134,13 +152,13 @@ export function StageHUD({
               onClick={onOpenIndex}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
-              <span>Full Timetable</span>
+              <span>{t.stageHud.fullTimetable}</span>
             </button>
           </div>
 
           <p className="mt-4 flex items-center gap-2 font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Drag to pan · Right-drag to orbit 3D · Scroll to zoom</span>
+            <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.stageHud.gestureHint}</span>
           </p>
         </div>
       </section>
@@ -148,6 +166,7 @@ export function StageHUD({
   }
 
   // Active Stage Telemetry Card
+  const locStage = getLocalizedStage(stage, locale);
   const profile = buildElevationProfile(stage);
   const { linePath, areaPath } = buildSparklineSvgPath(profile, 280, 44, 2700);
   const maxAlt = Math.max(
@@ -160,11 +179,12 @@ export function StageHUD({
     stage.dateIso,
     stage.startTimeCest,
     stage.finishTimeCest,
+    locale,
   );
 
   return (
     <section
-      aria-label={`Stage ${stage.number} Telemetry`}
+      aria-label={t.stageHud.stageTelemetryAria(stage.number)}
       className="pointer-events-none fixed left-3 right-3 bottom-[118px] sm:bottom-[120px] sm:left-7 sm:right-auto z-20"
     >
       <article
@@ -175,7 +195,7 @@ export function StageHUD({
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono-telemetry text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--ink)]">
-              ÉTAPE {String(stage.number).padStart(2, '0')} / 21
+              {t.stageHud.stageCounter(stage.number)}
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-mono-telemetry uppercase tracking-wider ${accent.badgeBg} ${accent.badgeText}`}
@@ -185,12 +205,12 @@ export function StageHUD({
                 style={{ backgroundColor: accent.dotColor }}
                 aria-hidden="true"
               />
-              {getStageTypeLabel(stage.type)}
+              {getLocalizedStageTypeLabel(stage.type, locale)}
             </span>
             {stage.isSummitFinish && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-2 py-0.5 text-[10px] font-mono-telemetry font-semibold uppercase tracking-wider text-[var(--ink)]">
                 <Mountain className="h-2.5 w-2.5" aria-hidden="true" />
-                Summit
+                {t.stageHud.summitBadge}
               </span>
             )}
           </div>
@@ -199,8 +219,8 @@ export function StageHUD({
             type="button"
             onClick={() => onToggleWatch(stage.number)}
             aria-pressed={isWatched}
-            aria-label={isWatched ? 'Remove stage from Watchlist' : 'Add stage to Watchlist'}
-            title={isWatched ? 'Remove from Watchlist' : 'Star stage to Watchlist'}
+            aria-label={isWatched ? t.stageHud.removeWatchAria : t.stageHud.addWatchAria}
+            title={isWatched ? t.stageHud.removeWatchTitle : t.stageHud.addWatchTitle}
             className="rounded-full border border-[var(--ink-hairline)] p-1.5 transition-colors hover:border-[var(--ink)] cursor-pointer"
           >
             <Star
@@ -215,14 +235,23 @@ export function StageHUD({
         </div>
 
         {/* Route Title */}
-        <h2 className="mt-2 font-serif-editorial text-2xl sm:text-[1.85rem] leading-[1.04] tracking-tight text-[var(--ink)]">
-          {stage.startTown} <span className="text-[var(--ink-muted)] italic">→</span>{' '}
-          {stage.finishTown}
+        <h2
+          className={`mt-2 font-serif-editorial tracking-tight text-[var(--ink)] ${
+            locale === 'zh-CN'
+              ? 'text-xl sm:text-[1.55rem] leading-[1.24]'
+              : 'text-2xl sm:text-[1.85rem] leading-[1.04]'
+          }`}
+        >
+          {locStage.startTown}{' '}
+          <span className={`text-[var(--ink-muted)] ${locale === 'zh-CN' ? '' : 'italic'}`}>
+            →
+          </span>{' '}
+          {locStage.finishTown}
         </h2>
 
         {/* Date & Timezone readout */}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
-          <span className="font-medium text-[var(--ink)]">{stage.dateLabel}</span>
+          <span className="font-medium text-[var(--ink)]">{locStage.dateLabel}</span>
           <span>·</span>
           <span>{times.cestRange}</span>
           {showDualTime && !times.isSameTimezone && (
@@ -237,7 +266,7 @@ export function StageHUD({
         <dl className="mt-3 grid grid-cols-3 border-y border-[var(--ink-hairline)] py-2">
           <div>
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Distance
+              {t.stageHud.metricDistance}
             </dt>
             <dd className="font-mono-telemetry text-sm font-semibold text-[var(--ink)]">
               {stage.distanceKm.toFixed(1)} <span className="text-[10px] font-normal">km</span>
@@ -245,7 +274,7 @@ export function StageHUD({
           </div>
           <div className="border-l border-[var(--ink-hairline)] pl-3">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Gain D+
+              {t.stageHud.metricGain}
             </dt>
             <dd className="font-mono-telemetry text-sm font-semibold text-[var(--ink)]">
               {stage.elevationGainM.toLocaleString()}{' '}
@@ -254,7 +283,7 @@ export function StageHUD({
           </div>
           <div className="border-l border-[var(--ink-hairline)] pl-3">
             <dt className="font-mono-telemetry text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              Ceiling
+              {t.stageHud.metricCeiling}
             </dt>
             <dd className="font-mono-telemetry text-sm font-semibold text-[var(--ink)]">
               {maxAlt.toLocaleString()} <span className="text-[10px] font-normal">m</span>
@@ -274,16 +303,16 @@ export function StageHUD({
               onOpenDossier();
             }
           }}
-          aria-label="Inspect full 2D elevation profile in Stage Dossier"
+          aria-label={t.stageHud.sparklineAria}
         >
           <div className="flex items-center justify-between font-mono-telemetry text-[9px] uppercase tracking-[0.14em] text-[var(--ink-muted)] mb-1">
             <span>
               {stage.climbs.length > 0
-                ? `${stage.climbs.length} Categorized Col${stage.climbs.length > 1 ? 's' : ''}`
-                : 'Flat Sprinter Profile'}
+                ? t.stageHud.categorizedCols(stage.climbs.length)
+                : t.stageHud.flatProfile}
             </span>
             <span className="group-hover:text-[var(--ink)] transition-colors">
-              Profile ↗
+              {t.stageHud.profileLink}
             </span>
           </div>
           <svg viewBox="0 0 280 44" className="w-full h-9 overflow-visible" aria-hidden="true">
@@ -305,9 +334,9 @@ export function StageHUD({
               type="button"
               onClick={onOpenDossier}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--paper-elevated)] transition-colors hover:bg-[#2A2925] cursor-pointer"
-              title="Open Stage Dossier (Key D)"
+              title={t.stageHud.stageDossierTitle}
             >
-              <span>Stage Dossier</span>
+              <span>{t.stageHud.stageDossier}</span>
               <kbd className="hidden sm:inline rounded border border-white/25 px-1 font-mono-telemetry text-[9px]">
                 D
               </kbd>
@@ -317,8 +346,8 @@ export function StageHUD({
               type="button"
               onClick={() => downloadStageRoute(stage, 'gpx', 0, stage.distanceKm)}
               className="inline-flex items-center gap-1 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--jaune)] cursor-pointer"
-              aria-label={`Download Stage ${stage.number} GPX route for bike computer`}
-              title="Export full stage route (.gpx) for Garmin / Wahoo / Rouvy"
+              aria-label={t.stageHud.gpxAria(stage.number)}
+              title={t.stageHud.gpxTitle}
             >
               <Download className="h-3 w-3" aria-hidden="true" />
               <span>GPX</span>
@@ -326,10 +355,10 @@ export function StageHUD({
 
             <button
               type="button"
-              onClick={() => downloadStageIcs(stage)}
+              onClick={() => downloadStageIcs(stage, locale)}
               className="inline-flex items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] p-1.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
-              aria-label={`Download Stage ${stage.number} calendar (.ics)`}
-              title="Add Stage to Calendar (.ics)"
+              aria-label={t.stageHud.icsAria(stage.number)}
+              title={t.stageHud.icsTitle}
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -340,8 +369,8 @@ export function StageHUD({
               type="button"
               onClick={() => onSelectStage(stage.number - 1)}
               className="inline-flex items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] p-1.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
-              aria-label="Previous stage"
-              title="Previous stage (←)"
+              aria-label={t.stageHud.prevStage}
+              title={t.stageHud.prevStageTitle}
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -349,8 +378,10 @@ export function StageHUD({
               type="button"
               onClick={() => onSelectStage(stage.number < 21 ? stage.number + 1 : 0)}
               className="inline-flex items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] p-1.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
-              aria-label={stage.number < 21 ? 'Next stage' : 'Return to Overview'}
-              title={stage.number < 21 ? 'Next stage (→)' : 'Return to Overview'}
+              aria-label={stage.number < 21 ? t.stageHud.nextStage : t.stageHud.returnOverview}
+              title={
+                stage.number < 21 ? t.stageHud.nextStageTitle : t.stageHud.returnOverview
+              }
             >
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

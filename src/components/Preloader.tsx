@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PreloaderProps {
   onComplete: () => void;
 }
 
 export function Preloader({ onComplete }: PreloaderProps) {
+  const { locale, t } = useI18n();
   const [leaving, setLeaving] = useState(false);
   const [kmCount, setKmCount] = useState(0);
   const completedRef = useRef(false);
@@ -69,21 +71,29 @@ export function Preloader({ onComplete }: PreloaderProps) {
         <div className="flex items-center gap-3">
           <span className="inline-block h-3.5 w-3.5 bg-[var(--jaune)] border border-[var(--ink)]" />
           <span className="font-mono-telemetry text-xs tracking-[0.18em] uppercase">
-            Tour de France · 113e Édition
+            {t.preloader.brandHeader}
           </span>
         </div>
         <span className="font-mono-telemetry text-xs tracking-[0.16em] uppercase text-[var(--ink-muted)]">
-          04 — 26 JUL 2026
+          {t.preloader.datesRange}
         </span>
       </div>
 
       {/* Center monumental title & animated elevation horizon */}
       <div className="mx-auto w-full max-w-2xl">
         <p className="font-mono-telemetry text-[11px] uppercase tracking-[0.22em] text-[var(--ink-muted)] mb-3">
-          Cartographic Route Relief · Barcelona → Paris
+          {t.preloader.eyebrow}
         </p>
-        <h1 className="font-serif-editorial text-4xl sm:text-6xl tracking-tight leading-[0.95] mb-8">
-          21 Stages Across the <span className="italic">Alps &amp; Pyrenees</span>
+        <h1
+          className={`font-serif-editorial tracking-tight mb-8 ${
+            locale === 'zh-CN'
+              ? 'text-3xl sm:text-5xl leading-[1.18]'
+              : 'text-4xl sm:text-6xl leading-[0.95]'
+          }`}
+        >
+          {t.preloader.titlePrefix}
+          <span className={locale === 'zh-CN' ? '' : 'italic'}>{t.preloader.titleAccent}</span>
+          {t.preloader.titleSuffix}
         </h1>
 
         {/* Animated elevation trace */}
@@ -124,17 +134,17 @@ export function Preloader({ onComplete }: PreloaderProps) {
 
         <div className="mt-4 flex items-center justify-between font-mono-telemetry text-xs">
           <span className="text-[var(--ink-muted)] uppercase tracking-[0.14em]">
-            Sculpting Topographic Mesh
+            {t.preloader.status}
           </span>
           <span className="text-sm font-semibold tracking-wider">
-            {String(kmCount).padStart(4, '0')} / 3318 KM
+            {t.preloader.kmProgress(String(kmCount).padStart(4, '0'))}
           </span>
         </div>
       </div>
 
       {/* Bottom Swiss footer */}
       <div className="flex items-center justify-between border-t border-[var(--ink-hairline)] pt-4 font-mono-telemetry text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.16em]">
-        <span>54,440 M Vertical Gain</span>
+        <span>{t.preloader.verticalGain}</span>
         <span>41.38°N → 48.87°N</span>
       </div>
     </div>

@@ -453,6 +453,7 @@ export function downloadStageRoute(
   startKm = 0,
   endKm = stage.distanceKm,
   segmentLabel?: string,
+  segmentSlugSource?: string,
 ): string {
   const segment = extractStageSegment(stage, startKm, endKm);
   const isFull = startKm <= 0.15 && endKm >= stage.distanceKm - 0.15;
@@ -461,11 +462,11 @@ export function downloadStageRoute(
     (isFull ? 'Full Stage' : `${segment.startKm.toFixed(0)}–${segment.endKm.toFixed(0)} km`);
 
   const stagePart = `tdf-2026-stage-${String(stage.number).padStart(2, '0')}`;
+  const slugBase = segmentSlugSource ?? segmentLabel;
+  const slugged = slugBase ? slugify(slugBase).slice(0, 40) : '';
   const segmentSlug = isFull
     ? 'full'
-    : segmentLabel
-      ? slugify(segmentLabel).slice(0, 40)
-      : `km${Math.round(segment.startKm)}-${Math.round(segment.endKm)}`;
+    : slugged || `km${Math.round(segment.startKm)}-${Math.round(segment.endKm)}`;
 
   const filename = `${stagePart}-${segmentSlug}.${format}`;
 

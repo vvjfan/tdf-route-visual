@@ -1,4 +1,5 @@
 import { Compass, Layers, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 interface CameraControlsHUDProps {
   hasUserOrbited: boolean;
@@ -19,15 +20,17 @@ export function CameraControlsHUD({
   onToggleTopDown,
   onResetCamera,
 }: CameraControlsHUDProps) {
+  const { t } = useI18n();
+
   return (
     <aside
-      aria-label="3D Map Camera Controls"
+      aria-label={t.camera.controlsAria}
       className="pointer-events-none fixed right-3 top-[66px] sm:top-auto sm:right-7 sm:bottom-[120px] z-20 flex flex-col items-end gap-2"
     >
       {/* Subtle desktop gesture hint */}
       <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline)] bg-[var(--glass-paper)] px-3 py-1 backdrop-blur-md font-mono-telemetry text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
         <Compass className="h-3 w-3 text-[var(--ink)]" aria-hidden="true" />
-        <span>Drag Pan · Right-Drag / Ctrl+Drag Orbit 3D · Scroll Zoom</span>
+        <span>{t.camera.gestureHint}</span>
       </div>
 
       {/* Frosted Swiss Toolbar */}
@@ -35,8 +38,8 @@ export function CameraControlsHUD({
         <button
           type="button"
           onClick={onZoomIn}
-          aria-label="Zoom in map"
-          title="Zoom In"
+          aria-label={t.camera.zoomInAria}
+          title={t.camera.zoomInTitle}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--paper-sunk)] cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -45,8 +48,8 @@ export function CameraControlsHUD({
         <button
           type="button"
           onClick={onZoomOut}
-          aria-label="Zoom out map"
-          title="Zoom Out"
+          aria-label={t.camera.zoomOutAria}
+          title={t.camera.zoomOutTitle}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--paper-sunk)] cursor-pointer"
         >
           <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -55,8 +58,8 @@ export function CameraControlsHUD({
         <button
           type="button"
           onClick={onRotate}
-          aria-label="Rotate map 45 degrees"
-          title="Orbit 3D Bearing +45°"
+          aria-label={t.camera.rotateAria}
+          title={t.camera.rotateTitle}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--paper-sunk)] cursor-pointer"
         >
           <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -71,8 +74,8 @@ export function CameraControlsHUD({
           type="button"
           onClick={onToggleTopDown}
           aria-pressed={isTopDown}
-          aria-label={isTopDown ? 'Switch to 3D alpine perspective' : 'Switch to 2D top-down view'}
-          title={isTopDown ? 'Switch to 3D Alpine Tilt' : 'Top-Down Cartographic View'}
+          aria-label={isTopDown ? t.camera.switchTo3dAria : t.camera.switchTo2dAria}
+          title={isTopDown ? t.camera.switchTo3dTitle : t.camera.switchTo2dTitle}
           className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
             isTopDown
               ? 'bg-[var(--ink)] text-[var(--paper-elevated)]'
@@ -92,12 +95,12 @@ export function CameraControlsHUD({
             <button
               type="button"
               onClick={onResetCamera}
-              aria-label="Reset camera to curated stage view (Key R)"
-              title="Reset View (Key R)"
+              aria-label={t.camera.resetAria}
+              title={t.camera.resetTitle}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-2.5 sm:px-3 font-mono-telemetry text-[10px] font-semibold uppercase tracking-wider text-[var(--ink)] transition-transform hover:-translate-y-0.5 cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Reset</span>
+              <span className="hidden sm:inline">{t.camera.resetLabel}</span>
               <kbd className="hidden md:inline rounded border border-[var(--ink)]/30 px-1 text-[9px]">
                 R
               </kbd>
