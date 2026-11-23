@@ -1,5 +1,4 @@
-import { buildElevationProfile, type Climb, type Stage } from '../data/tdf2026';
-import stageRoutesJson from '../data/stageRoutes2026.json';
+import { buildElevationProfile, type Climb, type Stage, type TourEdition } from '../data/types';
 
 export type RouteExportFormat = 'gpx' | 'tcx' | 'geojson';
 
@@ -25,8 +24,6 @@ export interface StageSegmentData {
   trackpoints: RouteTrackpoint[];
   climbsInSegment: Climb[];
 }
-
-const ROUTE_BY_STAGE = stageRoutesJson as unknown as Record<string, [number, number][]>;
 
 function haversineKm(a: [number, number], b: [number, number]): number {
   const toRad = Math.PI / 180;
@@ -90,14 +87,13 @@ function interpolateCoordAtKm(
  * and computes monotonic grade-adjusted UTC timestamps.
  */
 export function extractStageSegment(
+  edition: TourEdition,
   stage: Stage,
   startKm: number,
   endKm: number,
 ): StageSegmentData {
-  const rawCoords =
-    ROUTE_BY_STAGE[String(stage.number)]?.length >= 2
-      ? ROUTE_BY_STAGE[String(stage.number)]
-      : stage.waypoints;
+  const routed = edition.stageRoutes[String(stage.number)];
+  const rawCoords = routed?.length >= 2 ? routed : stage.waypoints;
 
   const cumGeo: number[] = [0];
   for (let i = 1; i < rawCoords.length; i++) {
@@ -248,11 +244,12 @@ function slugify(str: string): string {
 }
 
 export function buildGpxXml(
+  edition: TourEdition,
   stage: Stage,
   segment: StageSegmentData,
   segmentLabel: string,
 ): string {
-  const title = `TDF 2026 Stage ${stage.number}: ${segmentLabel}`;
+  const title = `TDF ${edition.year} Stage ${stage.number}: ${segmentLabel}`;
   const desc = `${stage.startTown} to ${stage.finishTown} | ${segment.distanceKm} km | ${segment.elevationGainM} m D+`;
   const startTime = segment.trackpoints[0]?.timeIso ?? `${stage.dateIso}T12:00:00Z`;
 
@@ -279,7 +276,7 @@ export function buildGpxXml(
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Tour de France 2026 Cartographic Atlas" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
+    `<gpx version="1.1" creator="Tour de France ${edition.year} Cartographic Atlas" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">`,
     '  <metadata>',
     `    <name>${escapeXml(title)}</name>`,
     `    <desc>${escapeXml(desc)}</desc>`,
@@ -300,11 +297,13 @@ export function buildGpxXml(
 }
 
 export function buildTcxXml(
+  edition: TourEdition,
   stage: Stage,
   segment: StageSegmentData,
   segmentLabel: string,
 ): string {
-  const courseName = `TDF26 S${String(stage.number).padStart(2, '0')} ${segmentLabel}`.slice(0, 48);
+  const shortYear = String(edition.year).slice(2);
+  const courseName = `TDF${shortYear} S${String(stage.number).padStart(2, '0')} ${segmentLabel}`.slice(0, 48);
   const first = segment.trackpoints[0];
   const last = segment.trackpoints[segment.trackpoints.length - 1];
   const distanceMeters = (segment.distanceKm * 1000).toFixed(1);
@@ -396,6 +395,7 @@ export function buildTcxXml(
 }
 
 export function buildRouteGeoJson(
+  edition: TourEdition,
   stage: Stage,
   segment: StageSegmentData,
   segmentLabel: string,
@@ -404,7 +404,8 @@ export function buildRouteGeoJson(
     {
       type: 'Feature',
       properties: {
-        name: `Tour de France 2026 Stage ${stage.number}: ${segmentLabel}`,
+        name: `Tour de France ${edition.year} Stage ${stage.number}: ${segmentLabel}`,
+        edition: edition.year,
         stage: stage.number,
         startTown: stage.startTown,
         finishTown: stage.finishTown,
@@ -448,6 +449,7 @@ export function buildRouteGeoJson(
 }
 
 export function downloadStageRoute(
+  edition: TourEdition,
   stage: Stage,
   format: RouteExportFormat,
   startKm = 0,
@@ -455,13 +457,13 @@ export function downloadStageRoute(
   segmentLabel?: string,
   segmentSlugSource?: string,
 ): string {
-  const segment = extractStageSegment(stage, startKm, endKm);
+  const segment = extractStageSegment(edition, stage, startKm, endKm);
   const isFull = startKm <= 0.15 && endKm >= stage.distanceKm - 0.15;
   const label =
     segmentLabel ??
     (isFull ? 'Full Stage' : `${segment.startKm.toFixed(0)}–${segment.endKm.toFixed(0)} km`);
 
-  const stagePart = `tdf-2026-stage-${String(stage.number).padStart(2, '0')}`;
+  const stagePart = `tdf-${edition.year}-stage-${String(stage.number).padStart(2, '0')}`;
   const slugBase = segmentSlugSource ?? segmentLabel;
   const slugged = slugBase ? slugify(slugBase).slice(0, 40) : '';
   const segmentSlug = isFull
@@ -474,13 +476,13 @@ export function downloadStageRoute(
   let mimeType: string;
 
   if (format === 'gpx') {
-    content = buildGpxXml(stage, segment, label);
+    content = buildGpxXml(edition, stage, segment, label);
     mimeType = 'application/gpx+xml;charset=utf-8';
   } else if (format === 'tcx') {
-    content = buildTcxXml(stage, segment, label);
+    content = buildTcxXml(edition, stage, segment, label);
     mimeType = 'application/vnd.garmin.tcx+xml;charset=utf-8';
   } else {
-    content = buildRouteGeoJson(stage, segment, label);
+    content = buildRouteGeoJson(edition, stage, segment, label);
     mimeType = 'application/geo+json;charset=utf-8';
   }
 

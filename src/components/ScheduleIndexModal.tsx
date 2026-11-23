@@ -8,19 +8,21 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { TOUR_YEARS } from '../data/editions';
 import {
-  REST_DAYS,
-  STAGES_2026,
   buildElevationProfile,
   buildSparklineSvgPath,
   getStageTypeAccent,
-} from '../data/tdf2026';
+  type TourEdition,
+  type TourYear,
+} from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  getLocalizedEditionMetadata,
   getLocalizedRestDay,
   getLocalizedStage,
   getLocalizedStageTypeLabel,
-} from '../i18n/tdf2026Zh';
+} from '../i18n/localization';
 import { downloadFullTourIcs } from '../utils/icsExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
 import { attachLightDismiss, closeTopLayer } from '../utils/topLayer';
@@ -28,10 +30,12 @@ import type { ScrubberFilter } from './StageScrubber';
 
 interface ScheduleIndexModalProps {
   open: boolean;
+  edition: TourEdition;
   activeStage: number;
   filter: ScrubberFilter;
   watchlist: Set<number>;
   showDualTime: boolean;
+  onChangeEdition: (year: TourYear) => void;
   onChangeFilter: (f: ScrubberFilter) => void;
   onToggleWatch: (stageNumber: number) => void;
   onFlyToStage: (stageNumber: number) => void;
@@ -50,10 +54,12 @@ const FILTER_TAB_ORDER: ScrubberFilter[] = [
 
 export function ScheduleIndexModal({
   open,
+  edition,
   activeStage,
   filter,
   watchlist,
   showDualTime,
+  onChangeEdition,
   onChangeFilter,
   onToggleWatch,
   onFlyToStage,
@@ -61,6 +67,7 @@ export function ScheduleIndexModal({
   onRequestClose,
 }: ScheduleIndexModalProps) {
   const { locale, t } = useI18n();
+  const locMeta = getLocalizedEditionMetadata(edition, locale);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
@@ -100,7 +107,7 @@ export function ScheduleIndexModal({
 
   const filteredStages = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return STAGES_2026.filter((s) => {
+    return edition.stages.filter((s) => {
       if (filter === 'mountain' && s.type !== 'mountain') return false;
       if (filter === 'hilly' && s.type !== 'hilly') return false;
       if (filter === 'flat' && s.type !== 'flat') return false;
@@ -108,7 +115,7 @@ export function ScheduleIndexModal({
       if (filter === 'watchlist' && !watchlist.has(s.number)) return false;
 
       if (!q) return true;
-      const zh = getLocalizedStage(s, 'zh-CN');
+      const zh = getLocalizedStage(edition.year, s, 'zh-CN');
       const climbNamesEn = s.climbs.map((c) => c.name.toLowerCase()).join(' ');
       const climbNamesZh = zh.climbs.map((c) => c.name.toLowerCase()).join(' ');
       return (
@@ -123,7 +130,7 @@ export function ScheduleIndexModal({
         String(s.number) === q
       );
     });
-  }, [filter, watchlist, query]);
+  }, [edition.stages, edition.year, filter, watchlist, query]);
 
   const totalKm = useMemo(
     () => filteredStages.reduce((acc, s) => acc + s.distanceKm, 0),
@@ -149,7 +156,7 @@ export function ScheduleIndexModal({
           <div>
             <div className="flex items-center gap-2 font-mono-telemetry text-[11px] uppercase tracking-[0.18em] text-[var(--ink-muted)]">
               <span className="inline-block h-2.5 w-2.5 bg-[var(--jaune)] border border-[var(--ink)]" />
-              <span>{t.scheduleModal.eyebrow}</span>
+              <span>{t.scheduleModal.eyebrow(edition.year, locMeta.edition)}</span>
             </div>
             <h2
               id="schedule-index-title"
@@ -163,10 +170,28 @@ export function ScheduleIndexModal({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label={t.topBar.editionSwitcherLabel}
+              className="inline-flex items-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] p-0.5"
+            >
+              {TOUR_YEARS.map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => onChangeEdition(y)}
+                  aria-pressed={edition.year === y}
+                  className="min-w-[44px] min-h-7 rounded-full px-2.5 py-1 font-mono-telemetry text-[11px] font-medium tracking-[0.04em] text-[var(--ink-muted)] hover:text-[var(--ink)] aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper-elevated)] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
-              onClick={() => downloadFullTourIcs(STAGES_2026, locale)}
+              onClick={() => downloadFullTourIcs(edition, locale)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -266,12 +291,17 @@ export function ScheduleIndexModal({
         ) : (
           <div className="divide-y divide-[var(--ink-hairline)]">
             {filteredStages.map((stage) => {
-              const locStage = getLocalizedStage(stage, locale);
+              const locStage = getLocalizedStage(edition.year, stage, locale);
               const isCurrent = stage.number === activeStage;
               const isStarred = watchlist.has(stage.number);
               const accent = getStageTypeAccent(stage.type);
               const profile = buildElevationProfile(stage);
-              const { linePath, areaPath } = buildSparklineSvgPath(profile, 130, 32, 2700);
+              const { linePath, areaPath } = buildSparklineSvgPath(
+                profile,
+                130,
+                32,
+                edition.metadata.maxStageAltitudeM,
+              );
               const times = formatStageScheduleTimes(
                 stage.dateIso,
                 stage.startTimeCest,
@@ -279,9 +309,11 @@ export function ScheduleIndexModal({
                 locale,
               );
               const rawRestAfter = showRestDays
-                ? REST_DAYS.find((r) => r.afterStage === stage.number)
+                ? edition.restDays.find((r) => r.afterStage === stage.number)
                 : undefined;
-              const restAfter = rawRestAfter ? getLocalizedRestDay(rawRestAfter, locale) : undefined;
+              const restAfter = rawRestAfter
+                ? getLocalizedRestDay(edition.year, rawRestAfter, locale)
+                : undefined;
 
               return (
                 <div key={stage.number}>

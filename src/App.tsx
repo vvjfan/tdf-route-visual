@@ -8,11 +8,16 @@ import { StageHUD } from './components/StageHUD';
 import { StageScrubber, type ScrubberFilter } from './components/StageScrubber';
 import { TopBar } from './components/TopBar';
 import { WebGLFallbackMap } from './components/WebGLFallbackMap';
-import { STAGES_2026 } from './data/tdf2026';
+import { detectInitialTourYear, persistTourYear, TOUR_EDITIONS } from './data/editions';
+import type { TourYear } from './data/types';
 import { useWatchlist } from './hooks/useWatchlist';
 import { useI18n } from './i18n/I18nContext';
+import {
+  formatClimbCategory,
+  getLocalizedEditionMetadata,
+  getLocalizedStage,
+} from './i18n/localization';
 import { MESSAGES } from './i18n/messages';
-import { formatClimbCategory, getLocalizedStage } from './i18n/tdf2026Zh';
 import {
   AlpineMapEngine,
   type ActiveMarkerSpec,
@@ -21,6 +26,7 @@ import {
 
 export function App() {
   const [preloaderDone, setPreloaderDone] = useState(false);
+  const [editionYear, setEditionYear] = useState<TourYear>(detectInitialTourYear);
   const [activeStage, setActiveStage] = useState(0);
   const [activeFilter, setActiveFilter] = useState<ScrubberFilter>('all');
   const [isIndexOpen, setIsIndexOpen] = useState(false);
@@ -32,11 +38,17 @@ export function App() {
   const [hasUserOrbited, setHasUserOrbited] = useState(false);
   const [isTopDown, setIsTopDown] = useState(false);
 
+  const edition = TOUR_EDITIONS[editionYear];
   const { locale, t } = useI18n();
-  const { watchlist, toggleWatch, isWatched, count: watchlistCount } = useWatchlist();
+  const { watchlist, toggleWatch, isWatched, count: watchlistCount } = useWatchlist(editionYear);
+  const locMeta = useMemo(
+    () => getLocalizedEditionMetadata(edition, locale),
+    [edition, locale],
+  );
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<AlpineMapEngine | null>(null);
+  const initialEditionRef = useRef(edition);
   const geoLabelRef = useRef<HTMLSpanElement>(null);
   const markerDomRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const modalOpenRef = useRef(false);
@@ -47,24 +59,24 @@ export function App() {
   modalOpenRef.current = isIndexOpen || isDossierOpen;
 
   const currentStageObj = useMemo(
-    () => STAGES_2026.find((s) => s.number === activeStage) ?? null,
-    [activeStage],
+    () => edition.stages.find((s) => s.number === activeStage) ?? null,
+    [edition.stages, activeStage],
   );
 
   const localizedMarkerStage = useMemo(
-    () => (currentStageObj ? getLocalizedStage(currentStageObj, locale) : null),
-    [currentStageObj, locale],
+    () => (currentStageObj ? getLocalizedStage(edition.year, currentStageObj, locale) : null),
+    [edition.year, currentStageObj, locale],
   );
 
   const dossierStageObj = useMemo(
-    () => STAGES_2026.find((s) => s.number === dossierStageNumber) ?? STAGES_2026[0],
-    [dossierStageNumber],
+    () => edition.stages.find((s) => s.number === dossierStageNumber) ?? edition.stages[0],
+    [edition.stages, dossierStageNumber],
   );
 
   const matchingStages = useMemo(() => {
     if (activeFilter === 'all') return null;
     const set = new Set<number>();
-    for (const s of STAGES_2026) {
+    for (const s of edition.stages) {
       if (activeFilter === 'mountain' && s.type === 'mountain') set.add(s.number);
       else if (activeFilter === 'hilly' && s.type === 'hilly') set.add(s.number);
       else if (activeFilter === 'flat' && s.type === 'flat') set.add(s.number);
@@ -73,14 +85,23 @@ export function App() {
       else if (activeFilter === 'watchlist' && watchlist.has(s.number)) set.add(s.number);
     }
     return set;
-  }, [activeFilter, watchlist]);
+  }, [edition.stages, activeFilter, watchlist]);
+
+  // Sync document title and meta description with active edition & locale
+  useEffect(() => {
+    document.title = locMeta.documentTitle;
+    const descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (descMeta) {
+      descMeta.content = locMeta.documentDescription;
+    }
+  }, [locMeta]);
 
   // Initialize MapLibre GL JS 3D DEM + OSM Swiss-Alpine Engine
   useEffect(() => {
     const container = viewportRef.current;
     if (!container) return;
 
-    const engine = new AlpineMapEngine(container, {
+    const engine = new AlpineMapEngine(container, initialEditionRef.current, {
       onActiveMarkerSpecs: (specs) => {
         setMarkerSpecs(specs);
       },
@@ -116,15 +137,15 @@ export function App() {
     };
   }, []);
 
-  // Sync geo telemetry label immediately when locale changes
+  // Sync geo telemetry label immediately when locale or edition changes
   useEffect(() => {
     const labelEl = geoLabelRef.current;
     if (!labelEl) return;
     const geo = lastCursorGeoRef.current;
     labelEl.textContent = geo
       ? t.app.formatGeoCursor(geo.lat, geo.lon, geo.elevM)
-      : t.app.geoDefaultLabel;
-  }, [t]);
+      : locMeta.geoDefaultLabel;
+  }, [t, locMeta.geoDefaultLabel]);
 
   // Sync active stage with 3D engine
   useEffect(() => {
@@ -141,13 +162,31 @@ export function App() {
     engineRef.current?.setControlsEnabled(preloaderDone && !isIndexOpen && !isDossierOpen);
   }, [preloaderDone, isIndexOpen, isDossierOpen]);
 
-  const handleSelectStage = useCallback((stageNumber: number) => {
-    const clamped = Math.max(0, Math.min(21, stageNumber));
-    setActiveStage(clamped);
-    if (clamped > 0) {
-      setDossierStageNumber(clamped);
-    }
-  }, []);
+  const handleChangeEdition = useCallback(
+    (nextYear: TourYear) => {
+      if (nextYear === editionYear) return;
+      persistTourYear(nextYear);
+      setEditionYear(nextYear);
+      setActiveStage(0);
+      setActiveFilter('all');
+      setDossierStageNumber(1);
+      setIsDossierOpen(false);
+      lastCursorGeoRef.current = null;
+      engineRef.current?.setEdition(TOUR_EDITIONS[nextYear], 0, false);
+    },
+    [editionYear],
+  );
+
+  const handleSelectStage = useCallback(
+    (stageNumber: number) => {
+      const clamped = Math.max(0, Math.min(edition.stages.length, stageNumber));
+      setActiveStage(clamped);
+      if (clamped > 0) {
+        setDossierStageNumber(clamped);
+      }
+    },
+    [edition.stages.length],
+  );
 
   const handleOpenIndex = useCallback((watchlistOnly = false) => {
     if (watchlistOnly) {
@@ -170,6 +209,7 @@ export function App() {
 
   // Global keyboard shortcuts
   useEffect(() => {
+    const maxStages = edition.stages.length;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -187,7 +227,7 @@ export function App() {
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         setActiveStage((prev) => {
-          const next = Math.min(21, prev + 1);
+          const next = Math.min(maxStages, prev + 1);
           if (next > 0) setDossierStageNumber(next);
           return next;
         });
@@ -215,7 +255,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleOpenDossier, handleOpenIndex, handleSelectStage]);
+  }, [edition.stages.length, handleOpenDossier, handleOpenIndex, handleSelectStage]);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[var(--paper)] text-[var(--ink)]">
@@ -229,10 +269,11 @@ export function App() {
           className={`relative w-full h-full ${
             webglError ? '' : 'cursor-grab active:cursor-grabbing'
           }`}
-          aria-label={t.app.mapAriaLabel}
+          aria-label={t.app.mapAriaLabel(edition.year)}
         >
           {webglError && (
             <WebGLFallbackMap
+              edition={edition}
               activeStage={activeStage}
               matchingStages={matchingStages}
               onSelectStage={handleSelectStage}
@@ -305,10 +346,12 @@ export function App() {
 
       {/* Top Navigation & Telemetry Bar */}
       <TopBar
+        edition={edition}
         activeStage={activeStage}
         watchlistCount={watchlistCount}
         showDualTime={showDualTime}
         geoLabelRef={geoLabelRef}
+        onChangeEdition={handleChangeEdition}
         onGoOverview={() => handleSelectStage(0)}
         onToggleDualTime={() => setShowDualTime((v) => !v)}
         onOpenIndex={handleOpenIndex}
@@ -316,6 +359,7 @@ export function App() {
 
       {/* Editorial Overview / Active Stage Telemetry Card */}
       <StageHUD
+        edition={edition}
         activeStage={activeStage}
         stage={currentStageObj}
         showDualTime={showDualTime}
@@ -341,6 +385,7 @@ export function App() {
 
       {/* Bottom 21-Stage Elevation Scrubber */}
       <StageScrubber
+        edition={edition}
         activeStage={activeStage}
         activeFilter={activeFilter}
         matchingStages={matchingStages}
@@ -352,10 +397,12 @@ export function App() {
       {/* Native Modal Schedule Index */}
       <ScheduleIndexModal
         open={isIndexOpen}
+        edition={edition}
         activeStage={activeStage}
         filter={activeFilter}
         watchlist={watchlist}
         showDualTime={showDualTime}
+        onChangeEdition={handleChangeEdition}
         onChangeFilter={setActiveFilter}
         onToggleWatch={toggleWatch}
         onFlyToStage={(num) => {
@@ -369,6 +416,7 @@ export function App() {
       {/* Native Modal Slide-Over Stage Dossier */}
       <StageDossierDrawer
         open={isDossierOpen}
+        edition={edition}
         stage={dossierStageObj}
         isWatched={isWatched(dossierStageObj.number)}
         onToggleWatch={toggleWatch}
@@ -393,7 +441,9 @@ export function App() {
       <CartographicCursor />
 
       {/* Editorial Curtain Preloader */}
-      {!preloaderDone && <Preloader onComplete={() => setPreloaderDone(true)} />}
+      {!preloaderDone && (
+        <Preloader edition={edition} onComplete={() => setPreloaderDone(true)} />
+      )}
     </div>
   );
 }

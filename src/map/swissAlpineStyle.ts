@@ -11,7 +11,7 @@ export type DemSourceInstance = InstanceType<typeof mlcontour.DemSource>;
 export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecification {
   return {
     version: 8,
-    name: 'TDF 2026 Swiss-Alpine Cartography',
+    name: 'Tour de France Swiss-Alpine Cartography',
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       openmaptiles: {

@@ -4,24 +4,18 @@ import type { RouteExportFormat } from '../utils/routeExport';
 export type Locale = 'en' | 'zh-CN';
 
 export interface Messages {
-  meta: {
-    documentTitle: string;
-    documentDescription: string;
-  };
   app: {
-    mapAriaLabel: string;
-    geoDefaultLabel: string;
+    mapAriaLabel: (year: number) => string;
     formatGeoCursor: (lat: number, lon: number, elevM: number) => string;
     pinStart: (altM: number) => string;
     pinFinish: (altM: number) => string;
     pinSummit: (altM: number) => string;
   };
   topBar: {
-    brandAriaLabel: string;
-    brandShort: string;
-    edition: string;
+    brandAriaLabel: (year: number) => string;
+    brandMinimal: string;
+    editionSwitcherLabel: string;
     overview: string;
-    overviewTitle: string;
     languageSwitcherLabel: string;
     dualTimeTitle: string;
     dualTimeBoth: string;
@@ -35,23 +29,17 @@ export interface Messages {
     scheduleIndexTitle: string;
   };
   preloader: {
-    brandHeader: string;
-    datesRange: string;
-    eyebrow: string;
+    brandHeader: (editionLabel: string) => string;
     titlePrefix: string;
-    titleAccent: string;
     titleSuffix: string;
     status: string;
-    kmProgress: (paddedCurrent: string) => string;
-    verticalGain: string;
+    kmProgress: (paddedCurrent: string, totalKm: number) => string;
+    verticalGain: (gainStr: string) => string;
   };
   stageHud: {
-    overviewAria: string;
-    heroLine1: string;
-    heroLine2: string;
-    heroBody: string;
+    overviewAria: (year: number) => string;
     statStages: string;
-    statRestSuffix: string;
+    statRestSuffix: (count: number) => string;
     statDistance: string;
     statClimbing: string;
     beginStage01: string;
@@ -110,11 +98,11 @@ export interface Messages {
     dragHint: string;
     overviewAria: string;
     stageAria: (n: number, start: string, finish: string, gain: number) => string;
-    restDayTitle: (idx: 1 | 2) => string;
-    restDayShort: (idx: 1 | 2) => string;
+    restDayTitle: (idx: number, dateLabel: string) => string;
+    restDayShort: (idx: number) => string;
   };
   scheduleModal: {
-    eyebrow: string;
+    eyebrow: (year: number, editionLabel: string) => string;
     title: string;
     exportFullIcs: string;
     exportFullIcsShort: string;
@@ -193,14 +181,25 @@ export interface Messages {
     exportedStatus: (filename: string) => string;
   };
   fallbackMap: {
-    ariaLabel: string;
+    ariaLabel: (year: number) => string;
   };
   ics: {
-    calName: string;
-    prodId: string;
-    stageEventTitle: (n: number, start: string, finish: string, km: number) => string;
+    calName: (year: number, editionNum: number) => string;
+    prodId: (year: number) => string;
+    stageEventTitle: (
+      year: number,
+      n: number,
+      start: string,
+      finish: string,
+      km: number,
+    ) => string;
     location: (start: string, finish: string) => string;
-    descEdition: (n: number, typeLabel: string) => string;
+    descEdition: (
+      year: number,
+      editionNum: number,
+      n: number,
+      typeLabel: string,
+    ) => string;
     descRoute: (start: string, finish: string) => string;
     descMetrics: (km: number, gain: number) => string;
     descKeyCols: (colsText: string) => string;
@@ -210,15 +209,9 @@ export interface Messages {
 
 export const MESSAGES: Record<Locale, Messages> = {
   en: {
-    meta: {
-      documentTitle: 'Tour de France 2026 — 113e Édition · Alpine Cartographic Schedule',
-      documentDescription:
-        'Interactive 3D Swiss-Alpine cartographic flythrough and race schedule for the 113th Tour de France (July 4–26, 2026 · Barcelona to Paris).',
-    },
     app: {
-      mapAriaLabel:
-        'Interactive 3D Topographic Map of Tour de France 2026. Drag to pan, right-drag to orbit 3D, scroll to zoom.',
-      geoDefaultLabel: '45.85°N · 02.35°E · FRANCE',
+      mapAriaLabel: (year) =>
+        `Interactive 3D Topographic Map of Tour de France ${year}. Drag to pan, right-drag to orbit 3D, scroll to zoom.`,
       formatGeoCursor: (lat, lon, elevM) => {
         const ew = lon >= 0 ? 'E' : 'W';
         return `${lat.toFixed(2)}°N · ${Math.abs(lon).toFixed(2)}°${ew} · ${elevM} M`;
@@ -228,11 +221,10 @@ export const MESSAGES: Record<Locale, Messages> = {
       pinSummit: (altM) => `SUMMIT · ${altM}m`,
     },
     topBar: {
-      brandAriaLabel: 'Tour de France 2026 Overview',
-      brandShort: 'TDF ’26',
-      edition: '113e Édition',
+      brandAriaLabel: (year) => `Tour de France ${year} Overview`,
+      brandMinimal: 'TDF',
+      editionSwitcherLabel: 'Tour de France edition',
       overview: 'Overview',
-      overviewTitle: 'Return to France & Catalonia Overview (Key 0)',
       languageSwitcherLabel: 'Language',
       dualTimeTitle: 'Toggle local timezone conversion alongside France CEST',
       dualTimeBoth: 'CEST + Local',
@@ -246,24 +238,17 @@ export const MESSAGES: Record<Locale, Messages> = {
       scheduleIndexTitle: 'Open Full 21-Stage Schedule Index (Key I)',
     },
     preloader: {
-      brandHeader: 'Tour de France · 113e Édition',
-      datesRange: '04 — 26 JUL 2026',
-      eyebrow: 'Cartographic Route Relief · Barcelona → Paris',
-      titlePrefix: '21 Stages Across the ',
-      titleAccent: 'Alps & Pyrenees',
+      brandHeader: (editionLabel) => `Tour de France · ${editionLabel}`,
+      titlePrefix: '21 Stages Across ',
       titleSuffix: '',
       status: 'Sculpting Topographic Mesh',
-      kmProgress: (paddedCurrent) => `${paddedCurrent} / 3318 KM`,
-      verticalGain: '54,440 M Vertical Gain',
+      kmProgress: (paddedCurrent, totalKm) => `${paddedCurrent} / ${totalKm} KM`,
+      verticalGain: (gainStr) => `${gainStr} M Vertical Gain`,
     },
     stageHud: {
-      overviewAria: 'Tour de France 2026 Overview',
-      heroLine1: 'La Grande Boucle',
-      heroLine2: 'Barcelona to Paris',
-      heroBody:
-        'Explore the complete 21-stage 2026 route sculpted across Catalonia, the Pyrenees, Massif Central, Vosges, and a double Alpe d’Huez Alpine climax.',
+      overviewAria: (year) => `Tour de France ${year} Overview`,
       statStages: 'Stages',
-      statRestSuffix: '+ 2 Rest',
+      statRestSuffix: (count) => `+ ${count} Rest`,
       statDistance: 'Distance',
       statClimbing: 'Climbing',
       beginStage01: 'Begin Stage 01',
@@ -330,11 +315,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       overviewAria: 'Overview 00',
       stageAria: (n, start, finish, gain) =>
         `Stage ${n}: ${start} to ${finish}, ${gain}m gain`,
-      restDayTitle: (idx) => (idx === 1 ? 'Rest Day 1 · Jul 13' : 'Rest Day 2 · Jul 20'),
-      restDayShort: (idx) => (idx === 1 ? 'R1' : 'R2'),
+      restDayTitle: (idx, dateLabel) => `Rest Day ${idx} · ${dateLabel}`,
+      restDayShort: (idx) => `R${idx}`,
     },
     scheduleModal: {
-      eyebrow: 'Tour de France 2026 · 113e Édition',
+      eyebrow: (year, editionLabel) => `Tour de France ${year} · ${editionLabel}`,
       title: 'Official Race Schedule Index',
       exportFullIcs: 'Export Full Tour (.ics)',
       exportFullIcsShort: '.ics',
@@ -428,16 +413,16 @@ export const MESSAGES: Record<Locale, Messages> = {
         `Exported ${filename} — ready to import into your device or trainer`,
     },
     fallbackMap: {
-      ariaLabel: '2D Cartographic Fallback Map of Tour de France 2026',
+      ariaLabel: (year) => `2D Cartographic Fallback Map of Tour de France ${year}`,
     },
     ics: {
-      calName: 'Tour de France 2026 (113e Edition)',
-      prodId: '-//TDF 2026 Cartographic Schedule//EN',
-      stageEventTitle: (n, start, finish, km) =>
-        `TDF 2026 Stage ${n}: ${start} → ${finish} (${km} km)`,
+      calName: (year, editionNum) => `Tour de France ${year} (${editionNum}e Edition)`,
+      prodId: (year) => `-//TDF ${year} Cartographic Schedule//EN`,
+      stageEventTitle: (year, n, start, finish, km) =>
+        `TDF ${year} Stage ${n}: ${start} → ${finish} (${km} km)`,
       location: (start, finish) => `${start} to ${finish}`,
-      descEdition: (n, typeLabel) =>
-        `Tour de France 2026 (113e Edition) — Stage ${n} (${typeLabel})`,
+      descEdition: (year, editionNum, n, typeLabel) =>
+        `Tour de France ${year} (${editionNum}e Edition) — Stage ${n} (${typeLabel})`,
       descRoute: (start, finish) => `Route: ${start} -> ${finish}`,
       descMetrics: (km, gain) => `Distance: ${km} km | Elevation Gain: ${gain} m`,
       descKeyCols: (colsText) => `Key Cols: ${colsText}`,
@@ -446,15 +431,9 @@ export const MESSAGES: Record<Locale, Messages> = {
   },
 
   'zh-CN': {
-    meta: {
-      documentTitle: '2026 环法自行车赛 — 第 113 届 · 阿尔卑斯地形赛程图集',
-      documentDescription:
-        '第 113 届环法自行车赛（2026年7月4日—26日 · 巴塞罗那至巴黎）三维瑞士阿尔卑斯风格地形漫游与官方赛程指南。',
-    },
     app: {
-      mapAriaLabel:
-        '2026 环法自行车赛交互式三维地形图。拖动可平移地图，右键拖动可旋转三维视角，滚轮可缩放。',
-      geoDefaultLabel: '45.85°N · 02.35°E · 法国',
+      mapAriaLabel: (year) =>
+        `${year} 环法自行车赛交互式三维地形图。拖动可平移地图，右键拖动可旋转三维视角，滚轮可缩放。`,
       formatGeoCursor: (lat, lon, elevM) => {
         const ew = lon >= 0 ? 'E' : 'W';
         return `${lat.toFixed(2)}°N · ${Math.abs(lon).toFixed(2)}°${ew} · 海拔 ${elevM} m`;
@@ -464,11 +443,10 @@ export const MESSAGES: Record<Locale, Messages> = {
       pinSummit: (altM) => `山顶终点 · ${altM}m`,
     },
     topBar: {
-      brandAriaLabel: '返回 2026 环法自行车赛总览',
-      brandShort: '环法 ’26',
-      edition: '第 113 届',
+      brandAriaLabel: (year) => `返回 ${year} 环法自行车赛总览`,
+      brandMinimal: '环法',
+      editionSwitcherLabel: '切换环法年份',
       overview: '总览',
-      overviewTitle: '返回法国与加泰罗尼亚全景（快捷键 0）',
       languageSwitcherLabel: '语言切换',
       dualTimeTitle: '切换是否同时显示法国夏令时（CEST）与您的当地时间',
       dualTimeBoth: '法国 + 本地',
@@ -482,24 +460,17 @@ export const MESSAGES: Record<Locale, Messages> = {
       scheduleIndexTitle: '打开 21 赛段完整赛程表（快捷键 I）',
     },
     preloader: {
-      brandHeader: '环法自行车赛 · 第 113 届',
-      datesRange: '2026年7月4日 — 26日',
-      eyebrow: '立体地形路线图集 · 巴塞罗那 → 巴黎',
+      brandHeader: (editionLabel) => `环法自行车赛 · ${editionLabel}`,
       titlePrefix: '跨越',
-      titleAccent: '阿尔卑斯与比利牛斯',
       titleSuffix: '的 21 个赛段',
       status: '正在构建三维地形网格',
-      kmProgress: (paddedCurrent) => `${paddedCurrent} / 3318 公里`,
-      verticalGain: '累计爬升 54,440 米',
+      kmProgress: (paddedCurrent, totalKm) => `${paddedCurrent} / ${totalKm} 公里`,
+      verticalGain: (gainStr) => `累计爬升 ${gainStr} 米`,
     },
     stageHud: {
-      overviewAria: '2026 环法自行车赛总览',
-      heroLine1: '2026 环法自行车赛',
-      heroLine2: '巴塞罗那至巴黎',
-      heroBody:
-        '全景探索 2026 年全部 21 个赛段路线：纵贯加泰罗尼亚、比利牛斯山脉、中央高原、孚日山脉，并迎来连续两日决战阿尔普迪埃的阿尔卑斯高潮。',
+      overviewAria: (year) => `${year} 环法自行车赛总览`,
       statStages: '赛段',
-      statRestSuffix: '+ 2 休息日',
+      statRestSuffix: (count) => `+ ${count} 休息日`,
       statDistance: '总里程',
       statClimbing: '累计爬升',
       beginStage01: '从第 01 赛段开始',
@@ -566,12 +537,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       overviewAria: '00 总览',
       stageAria: (n, start, finish, gain) =>
         `第 ${n} 赛段：${start} 至 ${finish}，累计爬升 ${gain} 米`,
-      restDayTitle: (idx) =>
-        idx === 1 ? '第 1 休息日 · 7月13日' : '第 2 休息日 · 7月20日',
-      restDayShort: (idx) => (idx === 1 ? '休1' : '休2'),
+      restDayTitle: (idx, dateLabel) => `第 ${idx} 休息日 · ${dateLabel}`,
+      restDayShort: (idx) => `休${idx}`,
     },
     scheduleModal: {
-      eyebrow: '2026 环法自行车赛 · 第 113 届',
+      eyebrow: (year, editionLabel) => `${year} 环法自行车赛 · ${editionLabel}`,
       title: '官方赛程总览表',
       exportFullIcs: '导出完整赛程 (.ics)',
       exportFullIcsShort: '.ics',
@@ -661,15 +631,16 @@ export const MESSAGES: Record<Locale, Messages> = {
       exportedStatus: (filename) => `已导出 ${filename} — 可直接导入骑行码表或骑行台`,
     },
     fallbackMap: {
-      ariaLabel: '2026 环法自行车赛二维地形备选图',
+      ariaLabel: (year) => `${year} 环法自行车赛二维地形备选图`,
     },
     ics: {
-      calName: '2026 环法自行车赛（第 113 届）',
-      prodId: '-//TDF 2026 Cartographic Schedule//ZH',
-      stageEventTitle: (n, start, finish, km) =>
-        `2026 环法第 ${n} 赛段：${start} → ${finish} (${km} km)`,
+      calName: (year, editionNum) => `${year} 环法自行车赛（第 ${editionNum} 届）`,
+      prodId: (year) => `-//TDF ${year} Cartographic Schedule//ZH`,
+      stageEventTitle: (year, n, start, finish, km) =>
+        `${year} 环法第 ${n} 赛段：${start} → ${finish} (${km} km)`,
       location: (start, finish) => `${start} 至 ${finish}`,
-      descEdition: (n, typeLabel) => `2026 环法自行车赛（第 113 届）— 第 ${n} 赛段（${typeLabel}）`,
+      descEdition: (year, editionNum, n, typeLabel) =>
+        `${year} 环法自行车赛（第 ${editionNum} 届）— 第 ${n} 赛段（${typeLabel}）`,
       descRoute: (start, finish) => `路线：${start} -> ${finish}`,
       descMetrics: (km, gain) => `里程：${km} km | 累计爬升：${gain} m`,
       descKeyCols: (colsText) => `核心爬坡：${colsText}`,

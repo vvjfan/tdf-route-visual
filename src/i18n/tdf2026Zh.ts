@@ -5,28 +5,47 @@ import {
   type RestDay,
   type Stage,
   type StageType,
+  type TourMetadata,
 } from '../data/tdf2026';
 import type { Locale } from './messages';
 
-export const TOUR_METADATA_ZH = {
+export const TOUR_METADATA_ZH: TourMetadata = {
   edition: '第 113 届',
+  editionNumber: 113,
   year: 2026,
   title: '2026 环法自行车赛',
+  brandShort: '环法 ’26',
   routeLabel: '巴塞罗那 → 巴黎',
   datesLabel: '2026年7月4日 – 7月26日',
+  datesCompact: '2026年7月4日 — 26日',
+  latSpanLabel: '41.38°N → 48.87°N',
+  geoDefaultLabel: '45.85°N · 02.35°E · 法国',
+  heroLine1: '2026 环法自行车赛',
+  heroLine2: '巴塞罗那至巴黎',
+  heroBody:
+    '全景探索 2026 年全部 21 个赛段路线：纵贯加泰罗尼亚、比利牛斯山脉、中央高原、孚日山脉，并迎来连续两日决战阿尔普迪埃的阿尔卑斯高潮。',
+  preloaderEyebrow: '立体地形路线图集 · 巴塞罗那 → 巴黎',
+  preloaderAccent: '阿尔卑斯与比利牛斯',
+  overviewTitle: '返回法国与加泰罗尼亚全景（快捷键 0）',
+  documentTitle: '2026 环法自行车赛 — 第 113 届 · 阿尔卑斯地形赛程图集',
+  documentDescription:
+    '第 113 届环法自行车赛（2026年7月4日—26日 · 巴塞罗那至巴黎）三维瑞士阿尔卑斯风格地形漫游与官方赛程指南。',
   totalStages: 21,
+  totalRestDays: 2,
   totalDistanceKm: 3318,
   totalElevationGainM: 54440,
+  maxStageGainM: 5600,
+  maxStageAltitudeM: 2700,
 };
 
-interface RestDayTranslation {
+export interface RestDayTranslation {
   dateLabel: string;
   location: string;
   region: string;
   note: string;
 }
 
-export const REST_DAYS_ZH: Record<RestDay['id'], RestDayTranslation> = {
+export const REST_DAYS_ZH: Partial<Record<RestDay['id'], RestDayTranslation>> = {
   'rest-1': {
     dateLabel: '7月13日 周一',
     location: '康塔尔省 / 欧里亚克',
@@ -41,7 +60,7 @@ export const REST_DAYS_ZH: Record<RestDay['id'], RestDayTranslation> = {
   },
 };
 
-interface StageTranslation {
+export interface StageTranslation {
   dateLabel: string;
   startTown: string;
   finishTown: string;

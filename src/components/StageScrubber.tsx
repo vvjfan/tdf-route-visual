@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { STAGES_2026, type Stage } from '../data/tdf2026';
+import type { Stage, TourEdition } from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
-import { getLocalizedStage } from '../i18n/tdf2026Zh';
+import { getLocalizedRestDay, getLocalizedStage } from '../i18n/localization';
 
 export type ScrubberFilter = 'all' | 'mountain' | 'hilly' | 'flat' | 'tt' | 'watchlist';
 
 interface StageScrubberProps {
+  edition: TourEdition;
   activeStage: number;
   activeFilter: ScrubberFilter;
   matchingStages: Set<number> | null;
@@ -15,6 +16,7 @@ interface StageScrubberProps {
 }
 
 export function StageScrubber({
+  edition,
   activeStage,
   activeFilter,
   matchingStages,
@@ -47,7 +49,7 @@ export function StageScrubber({
     }
   };
 
-  const hoveredLoc = hoveredStage ? getLocalizedStage(hoveredStage, locale) : null;
+  const hoveredLoc = hoveredStage ? getLocalizedStage(edition.year, hoveredStage, locale) : null;
 
   return (
     <nav
@@ -148,14 +150,20 @@ export function StageScrubber({
             </span>
           </button>
 
-          {STAGES_2026.map((stage) => {
-            const locStage = getLocalizedStage(stage, locale);
+          {edition.stages.map((stage) => {
+            const locStage = getLocalizedStage(edition.year, stage, locale);
             const isActive = activeStage === stage.number;
             const isMatch = !matchingStages || matchingStages.has(stage.number);
             const isStarred = watchlist.has(stage.number);
-            const barPx = Math.max(8, Math.round((stage.elevationGainM / 5600) * 32));
-            const showRestAfter = stage.number === 9 || stage.number === 15;
-            const restIdx = stage.number === 9 ? 1 : 2;
+            const barPx = Math.max(
+              8,
+              Math.round((stage.elevationGainM / edition.metadata.maxStageGainM) * 32),
+            );
+            const restIdx = edition.restDays.findIndex((r) => r.afterStage === stage.number);
+            const restAfter =
+              restIdx !== -1
+                ? getLocalizedRestDay(edition.year, edition.restDays[restIdx], locale)
+                : null;
 
             return (
               <div key={stage.number} className="contents">
@@ -203,15 +211,15 @@ export function StageScrubber({
                   </span>
                 </button>
 
-                {showRestAfter && (
+                {restAfter && (
                   <div
                     className="hidden sm:flex flex-col items-center justify-end h-full px-1 text-[var(--ink-muted)]"
-                    title={t.scrubber.restDayTitle(restIdx)}
+                    title={t.scrubber.restDayTitle(restIdx + 1, restAfter.dateLabel)}
                     aria-hidden="true"
                   >
                     <span className="w-px h-6 bg-[var(--ink-hairline-strong)] mb-1" />
                     <span className="font-mono-telemetry text-[8px] uppercase opacity-70">
-                      {t.scrubber.restDayShort(restIdx)}
+                      {t.scrubber.restDayShort(restIdx + 1)}
                     </span>
                   </div>
                 )}

@@ -1,10 +1,10 @@
-import type { Stage } from '../data/tdf2026';
-import { MESSAGES, type Locale } from '../i18n/messages';
+import type { Stage, TourEdition } from '../data/types';
 import {
   formatClimbCategory,
   getLocalizedStage,
   getLocalizedStageTypeLabel,
-} from '../i18n/tdf2026Zh';
+} from '../i18n/localization';
+import { MESSAGES, type Locale } from '../i18n/messages';
 
 function escapeIcsText(value: string): string {
   return value
@@ -15,7 +15,7 @@ function escapeIcsText(value: string): string {
 }
 
 function toIcsUtcTimestamp(dateIso: string, timeCest: string): string {
-  // All 2026 Tour de France dates (July 4–26) are in France CEST (UTC+02:00)
+  // All July Tour de France dates are in France CEST (UTC+02:00)
   const d = new Date(`${dateIso}T${timeCest}:00+02:00`);
   const pad = (n: number) => String(n).padStart(2, '0');
   return (
@@ -24,8 +24,13 @@ function toIcsUtcTimestamp(dateIso: string, timeCest: string): string {
   );
 }
 
-function buildStageVEvent(stage: Stage, stamp: string, locale: Locale): string {
-  const locStage = getLocalizedStage(stage, locale);
+function buildStageVEvent(
+  edition: TourEdition,
+  stage: Stage,
+  stamp: string,
+  locale: Locale,
+): string {
+  const locStage = getLocalizedStage(edition.year, stage, locale);
   const m = MESSAGES[locale].ics;
   const typeLabel =
     locale === 'zh-CN'
@@ -45,7 +50,7 @@ function buildStageVEvent(stage: Stage, stamp: string, locale: Locale): string {
       : m.descFlatTerrain;
 
   const description = [
-    m.descEdition(stage.number, typeLabel),
+    m.descEdition(edition.year, edition.metadata.editionNumber, stage.number, typeLabel),
     m.descRoute(locStage.startTown, locStage.finishTown),
     m.descMetrics(stage.distanceKm, stage.elevationGainM),
     climbsSummary,
@@ -54,12 +59,18 @@ function buildStageVEvent(stage: Stage, stamp: string, locale: Locale): string {
 
   const lines = [
     'BEGIN:VEVENT',
-    `UID:tdf2026-stage-${String(stage.number).padStart(2, '0')}@tdf-cartographic-atlas`,
+    `UID:tdf${edition.year}-stage-${String(stage.number).padStart(2, '0')}@tdf-cartographic-atlas`,
     `DTSTAMP:${stamp}`,
     `DTSTART:${toIcsUtcTimestamp(stage.dateIso, stage.startTimeCest)}`,
     `DTEND:${toIcsUtcTimestamp(stage.dateIso, stage.finishTimeCest)}`,
     `SUMMARY:${escapeIcsText(
-      m.stageEventTitle(stage.number, locStage.startTown, locStage.finishTown, stage.distanceKm),
+      m.stageEventTitle(
+        edition.year,
+        stage.number,
+        locStage.startTown,
+        locStage.finishTown,
+        stage.distanceKm,
+      ),
     )}`,
     `LOCATION:${escapeIcsText(m.location(locStage.startTown, locStage.finishTown))}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
@@ -81,7 +92,11 @@ function triggerIcsDownload(filename: string, content: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadStageIcs(stage: Stage, locale: Locale = 'en'): void {
+export function downloadStageIcs(
+  edition: TourEdition,
+  stage: Stage,
+  locale: Locale = 'en',
+): void {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
@@ -89,35 +104,40 @@ export function downloadStageIcs(stage: Stage, locale: Locale = 'en'): void {
   const calendar = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    `PRODID:${MESSAGES[locale].ics.prodId}`,
+    `PRODID:${MESSAGES[locale].ics.prodId(edition.year)}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    buildStageVEvent(stage, stamp, locale),
+    buildStageVEvent(edition, stage, stamp, locale),
     'END:VCALENDAR',
   ].join('\r\n');
 
   triggerIcsDownload(
-    `tour-de-france-2026-stage-${String(stage.number).padStart(2, '0')}.ics`,
+    `tour-de-france-${edition.year}-stage-${String(stage.number).padStart(2, '0')}.ics`,
     calendar,
   );
 }
 
-export function downloadFullTourIcs(stages: Stage[], locale: Locale = 'en'): void {
+export function downloadFullTourIcs(
+  edition: TourEdition,
+  locale: Locale = 'en',
+): void {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
 
-  const events = stages.map((s) => buildStageVEvent(s, stamp, locale)).join('\r\n');
+  const events = edition.stages
+    .map((s) => buildStageVEvent(edition, s, stamp, locale))
+    .join('\r\n');
   const calendar = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    `PRODID:${MESSAGES[locale].ics.prodId}`,
+    `PRODID:${MESSAGES[locale].ics.prodId(edition.year)}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${MESSAGES[locale].ics.calName}`,
+    `X-WR-CALNAME:${MESSAGES[locale].ics.calName(edition.year, edition.metadata.editionNumber)}`,
     events,
     'END:VCALENDAR',
   ].join('\r\n');
 
-  triggerIcsDownload('tour-de-france-2026-full-schedule.ics', calendar);
+  triggerIcsDownload(`tour-de-france-${edition.year}-full-schedule.ics`, calendar);
 }

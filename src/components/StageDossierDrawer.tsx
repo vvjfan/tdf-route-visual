@@ -9,13 +9,13 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { getStageTypeAccent, type Stage } from '../data/tdf2026';
+import { getStageTypeAccent, type Stage, type TourEdition } from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
 import {
   formatClimbCategory,
   getLocalizedStage,
   getLocalizedStageTypeLabel,
-} from '../i18n/tdf2026Zh';
+} from '../i18n/localization';
 import { downloadStageIcs } from '../utils/icsExport';
 import { extractStageSegment } from '../utils/routeExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
@@ -25,6 +25,7 @@ import { RouteExportPanel } from './RouteExportPanel';
 
 interface StageDossierDrawerProps {
   open: boolean;
+  edition: TourEdition;
   stage: Stage | null;
   isWatched: boolean;
   onToggleWatch: (stageNumber: number) => void;
@@ -36,6 +37,7 @@ interface StageDossierDrawerProps {
 
 export function StageDossierDrawer({
   open,
+  edition,
   stage,
   isWatched,
   onToggleWatch,
@@ -91,8 +93,9 @@ export function StageDossierDrawer({
     >
       {activeStage && (
         <StageDossierBody
-          key={activeStage.number}
+          key={`${edition.year}-${activeStage.number}`}
           open={open}
+          edition={edition}
           stage={activeStage}
           isWatched={isWatched}
           closeBtnRef={closeBtnRef}
@@ -109,6 +112,7 @@ export function StageDossierDrawer({
 
 interface StageDossierBodyProps {
   open: boolean;
+  edition: TourEdition;
   stage: Stage;
   isWatched: boolean;
   closeBtnRef: RefObject<HTMLButtonElement | null>;
@@ -121,6 +125,7 @@ interface StageDossierBodyProps {
 
 function StageDossierBody({
   open,
+  edition,
   stage,
   isWatched,
   closeBtnRef,
@@ -142,14 +147,14 @@ function StageDossierBody({
     const isSubSegment =
       exportRange[0] > 0.2 || exportRange[1] < stage.distanceKm - 0.2;
     if (isSubSegment) {
-      const seg = extractStageSegment(stage, exportRange[0], exportRange[1]);
+      const seg = extractStageSegment(edition, stage, exportRange[0], exportRange[1]);
       onHighlightSegment?.(seg.coordinates);
     } else {
       onHighlightSegment?.(null);
     }
-  }, [open, stage, exportRange, onHighlightSegment]);
+  }, [open, edition, stage, exportRange, onHighlightSegment]);
 
-  const locStage = getLocalizedStage(stage, locale);
+  const locStage = getLocalizedStage(edition.year, stage, locale);
   const accent = getStageTypeAccent(stage.type);
   const times = formatStageScheduleTimes(
     stage.dateIso,
@@ -182,7 +187,7 @@ function StageDossierBody({
 
           <button
             type="button"
-            disabled={stage.number >= 21}
+            disabled={stage.number >= edition.stages.length}
             onClick={() => onSelectStage(stage.number + 1)}
             aria-label={t.dossier.nextAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
@@ -269,7 +274,7 @@ function StageDossierBody({
             </div>
             <button
               type="button"
-              onClick={() => downloadStageIcs(stage, locale)}
+              onClick={() => downloadStageIcs(edition, stage, locale)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3 w-3" aria-hidden="true" />
@@ -340,7 +345,8 @@ function StageDossierBody({
             {t.dossier.elevationHeading}
           </h3>
           <ElevationProfileChart
-            key={stage.number}
+            key={`${edition.year}-${stage.number}`}
+            edition={edition}
             stage={stage}
             selectedRange={exportRange}
           />
@@ -348,6 +354,7 @@ function StageDossierBody({
 
         {/* Route Slicing & Cycling Computer / Virtual Trainer Export */}
         <RouteExportPanel
+          edition={edition}
           stage={stage}
           range={exportRange}
           selectedPresetClimbIndex={selectedPresetClimbIndex}

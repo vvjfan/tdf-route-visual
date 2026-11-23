@@ -1,9 +1,15 @@
 import { useMemo, useState } from 'react';
-import { buildElevationProfile, type ClimbCategory, type Stage } from '../data/tdf2026';
+import {
+  buildElevationProfile,
+  type ClimbCategory,
+  type Stage,
+  type TourEdition,
+} from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
-import { formatClimbCategory, getLocalizedStage } from '../i18n/tdf2026Zh';
+import { formatClimbCategory, getLocalizedStage } from '../i18n/localization';
 
 interface ElevationProfileChartProps {
+  edition: TourEdition;
   stage: Stage;
   selectedRange?: [number, number];
 }
@@ -23,11 +29,15 @@ function getCatColor(category: ClimbCategory): string {
 }
 
 export function ElevationProfileChart({
+  edition,
   stage,
   selectedRange,
 }: ElevationProfileChartProps) {
   const { locale, t } = useI18n();
-  const locStage = useMemo(() => getLocalizedStage(stage, locale), [stage, locale]);
+  const locStage = useMemo(
+    () => getLocalizedStage(edition.year, stage, locale),
+    [edition.year, stage, locale],
+  );
   const points = useMemo(() => buildElevationProfile(stage), [stage]);
   const [activeIdx, setActiveIdx] = useState<number>(() =>
     Math.floor(points.length * 0.65),
@@ -94,7 +104,7 @@ export function ElevationProfileChart({
     setActiveIdx(idx);
   };
 
-  const gradId = `tdf-elev-fill-${stage.number}`;
+  const gradId = `tdf-elev-fill-${edition.year}-${stage.number}`;
   const activeX = toX(current.km);
   const activeY = toY(current.altitudeM);
 

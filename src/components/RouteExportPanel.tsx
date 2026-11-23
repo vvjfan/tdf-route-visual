@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Check, Download, Route } from 'lucide-react';
-import type { Stage } from '../data/tdf2026';
+import type { Stage, TourEdition } from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
-import { formatClimbCategory, getLocalizedStage } from '../i18n/tdf2026Zh';
+import { formatClimbCategory, getLocalizedStage } from '../i18n/localization';
 import {
   downloadStageRoute,
   extractStageSegment,
@@ -10,6 +10,7 @@ import {
 } from '../utils/routeExport';
 
 interface RouteExportPanelProps {
+  edition: TourEdition;
   stage: Stage;
   range: [number, number];
   selectedPresetClimbIndex: number | null;
@@ -23,6 +24,7 @@ const FORMAT_OPTIONS: { id: RouteExportFormat; label: string }[] = [
 ];
 
 export function RouteExportPanel({
+  edition,
   stage,
   range,
   selectedPresetClimbIndex,
@@ -32,11 +34,14 @@ export function RouteExportPanel({
   const [format, setFormat] = useState<RouteExportFormat>('gpx');
   const [exportedFile, setExportedFile] = useState<string | null>(null);
 
-  const locStage = useMemo(() => getLocalizedStage(stage, locale), [stage, locale]);
+  const locStage = useMemo(
+    () => getLocalizedStage(edition.year, stage, locale),
+    [edition.year, stage, locale],
+  );
 
   const segment = useMemo(
-    () => extractStageSegment(stage, range[0], range[1]),
-    [stage, range],
+    () => extractStageSegment(edition, stage, range[0], range[1]),
+    [edition, stage, range],
   );
 
   const isFullStage = range[0] <= 0.15 && range[1] >= stage.distanceKm - 0.15;
@@ -51,6 +56,7 @@ export function RouteExportPanel({
 
   const handleDownload = () => {
     const filename = downloadStageRoute(
+      edition,
       stage,
       format,
       range[0],

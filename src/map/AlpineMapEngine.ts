@@ -1,8 +1,7 @@
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import mlcontour from 'maplibre-contour';
-import { STAGES_2026, type ClimbCategory, type Stage } from '../data/tdf2026';
-import stageRoutesJson from '../data/stageRoutes2026.json';
+import type { ClimbCategory, Stage, TourEdition } from '../data/types';
 import { buildSwissAlpineStyle, type DemSourceInstance } from './swissAlpineStyle';
 
 export interface ActiveMarkerSpec {
@@ -34,8 +33,6 @@ export interface AlpineMapCallbacks {
   onWebGLError?: () => void;
 }
 
-const ROUTE_BY_STAGE = stageRoutesJson as unknown as Record<string, [number, number][]>;
-
 let sharedDemSource: DemSourceInstance | null = null;
 let protocolRegistered = false;
 
@@ -55,15 +52,19 @@ function getSharedDemSource(): DemSourceInstance {
   return sharedDemSource;
 }
 
-function getStageCoordinates(stage: Stage): [number, number][] {
-  const realCoords = ROUTE_BY_STAGE[String(stage.number)];
+function getStageCoordinates(edition: TourEdition, stage: Stage): [number, number][] {
+  const realCoords = edition.stageRoutes[String(stage.number)];
   if (Array.isArray(realCoords) && realCoords.length >= 2) {
     return realCoords;
   }
   return stage.waypoints;
 }
 
-function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMarkerSpec[] {
+function buildStageMarkers(
+  edition: TourEdition,
+  stage: Stage,
+  coords: [number, number][],
+): ActiveMarkerSpec[] {
   const markers: ActiveMarkerSpec[] = [];
   const startCoord = coords[0];
   const finishCoord = coords[coords.length - 1];
@@ -72,7 +73,7 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
 
   if (!sameTown) {
     markers.push({
-      id: `s${stage.number}-start`,
+      id: `${edition.year}-s${stage.number}-start`,
       stageNumber: stage.number,
       kind: 'start',
       label: stage.startTown,
@@ -83,7 +84,7 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
   }
 
   markers.push({
-    id: `s${stage.number}-finish`,
+    id: `${edition.year}-s${stage.number}-finish`,
     stageNumber: stage.number,
     kind: 'finish',
     label: stage.finishTown,
@@ -105,7 +106,7 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
 
   rankedClimbs.forEach((climb, idx) => {
     markers.push({
-      id: `s${stage.number}-climb-${idx}`,
+      id: `${edition.year}-s${stage.number}-climb-${idx}`,
       stageNumber: stage.number,
       kind: 'climb',
       label: climb.name,
@@ -120,10 +121,10 @@ function buildStageMarkers(stage: Stage, coords: [number, number][]): ActiveMark
   return markers;
 }
 
-function buildAllStagesFeatureCollection() {
+function buildAllStagesFeatureCollection(edition: TourEdition) {
   return {
     type: 'FeatureCollection' as const,
-    features: STAGES_2026.map((stage) => ({
+    features: edition.stages.map((stage) => ({
       type: 'Feature' as const,
       properties: {
         stageNumber: stage.number,
@@ -131,23 +132,23 @@ function buildAllStagesFeatureCollection() {
       },
       geometry: {
         type: 'LineString' as const,
-        coordinates: getStageCoordinates(stage),
+        coordinates: getStageCoordinates(edition, stage),
       },
     })),
   };
 }
 
-function buildTransferArcsFeatureCollection() {
+function buildTransferArcsFeatureCollection(edition: TourEdition) {
   const features: GeoJSON.Feature<GeoJSON.LineString>[] = [];
-  for (let i = 0; i < STAGES_2026.length - 1; i++) {
-    const currCoords = getStageCoordinates(STAGES_2026[i]);
-    const nextCoords = getStageCoordinates(STAGES_2026[i + 1]);
+  for (let i = 0; i < edition.stages.length - 1; i++) {
+    const currCoords = getStageCoordinates(edition, edition.stages[i]);
+    const nextCoords = getStageCoordinates(edition, edition.stages[i + 1]);
     const a = currCoords[currCoords.length - 1];
     const b = nextCoords[0];
     if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.06) {
       features.push({
         type: 'Feature',
-        properties: { fromStage: STAGES_2026[i].number },
+        properties: { fromStage: edition.stages[i].number },
         geometry: {
           type: 'LineString',
           coordinates: [a, b],
@@ -172,6 +173,7 @@ const DASH_SEQUENCE: number[][] = [
 
 export class AlpineMapEngine {
   private container: HTMLElement;
+  private edition: TourEdition;
   private callbacks: AlpineMapCallbacks;
   private map!: maplibregl.Map;
   private isLoaded = false;
@@ -190,8 +192,13 @@ export class AlpineMapEngine {
   private flowIntervalId = 0;
   private dashStep = 0;
 
-  constructor(container: HTMLElement, callbacks: AlpineMapCallbacks = {}) {
+  constructor(
+    container: HTMLElement,
+    initialEdition: TourEdition,
+    callbacks: AlpineMapCallbacks = {},
+  ) {
     this.container = container;
+    this.edition = initialEdition;
     this.callbacks = callbacks;
     this.reducedMotion =
       typeof window !== 'undefined' &&
@@ -200,16 +207,19 @@ export class AlpineMapEngine {
     try {
       const demSource = getSharedDemSource();
       const isNarrow = container.clientWidth < 768;
+      const initialCam = isNarrow
+        ? initialEdition.overviewCamera.narrow
+        : initialEdition.overviewCamera.desktop;
 
       this.map = new maplibregl.Map({
         container,
         style: buildSwissAlpineStyle(demSource),
-        center: isNarrow ? [2.1, 45.8] : [0.6, 45.7],
-        zoom: isNarrow ? 4.3 : 5.15,
-        pitch: 32,
-        bearing: -5,
+        center: initialCam.center,
+        zoom: initialCam.zoom,
+        pitch: initialCam.pitch,
+        bearing: initialCam.bearing,
         maxPitch: 78,
-        minZoom: 3.5,
+        minZoom: 3.2,
         maxZoom: 15.5,
         attributionControl: false,
         dragRotate: true,
@@ -275,7 +285,7 @@ export class AlpineMapEngine {
   private addRouteLayers(): void {
     this.map.addSource('transfer-arcs', {
       type: 'geojson',
-      data: buildTransferArcsFeatureCollection(),
+      data: buildTransferArcsFeatureCollection(this.edition),
     });
 
     this.map.addLayer({
@@ -296,7 +306,7 @@ export class AlpineMapEngine {
 
     this.map.addSource('all-stages', {
       type: 'geojson',
-      data: buildAllStagesFeatureCollection(),
+      data: buildAllStagesFeatureCollection(this.edition),
     });
 
     this.map.addLayer({
@@ -468,8 +478,27 @@ export class AlpineMapEngine {
     }
   }
 
+  public setEdition(edition: TourEdition, stageNumber = 0, immediate = false): void {
+    this.edition = edition;
+
+    if (this.isLoaded) {
+      const transferSource = this.map.getSource('transfer-arcs') as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      const allStagesSource = this.map.getSource('all-stages') as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      transferSource?.setData(buildTransferArcsFeatureCollection(edition));
+      allStagesSource?.setData(buildAllStagesFeatureCollection(edition));
+    }
+
+    this.setHighlightedSegment(null);
+    this.setStage(stageNumber, immediate);
+  }
+
   public setStage(stageNumber: number, immediate = false): void {
-    const clamped = Math.max(0, Math.min(21, Math.round(stageNumber)));
+    const maxStage = this.edition.stages.length;
+    const clamped = Math.max(0, Math.min(maxStage, Math.round(stageNumber)));
     this.activeStage = clamped;
 
     this.hasUserOrbited = false;
@@ -510,12 +539,15 @@ export class AlpineMapEngine {
       const padding = isNarrow
         ? { left: 20, right: 20, top: 72, bottom: 250 }
         : { left: 420, right: 64, top: 72, bottom: 132 };
+      const overviewCam = isNarrow
+        ? this.edition.overviewCamera.narrow
+        : this.edition.overviewCamera.desktop;
 
       this.map.flyTo({
-        center: isNarrow ? [2.2, 46.0] : [2.4, 45.7],
-        zoom: isNarrow ? 4.55 : 5.2,
-        pitch: 32,
-        bearing: -5,
+        center: overviewCam.center,
+        zoom: overviewCam.zoom,
+        pitch: overviewCam.pitch,
+        bearing: overviewCam.bearing,
         padding,
         duration: immediate || this.reducedMotion ? 0 : 1200,
         essential: true,
@@ -523,11 +555,11 @@ export class AlpineMapEngine {
       return;
     }
 
-    const stage = STAGES_2026.find((s) => s.number === stageNumber);
+    const stage = this.edition.stages.find((s) => s.number === stageNumber);
     if (!stage) return;
 
-    const coords = getStageCoordinates(stage);
-    this.activeMarkers = buildStageMarkers(stage, coords);
+    const coords = getStageCoordinates(this.edition, stage);
+    this.activeMarkers = buildStageMarkers(this.edition, stage, coords);
     this.callbacks.onActiveMarkerSpecs?.(this.activeMarkers);
 
     // Terrain-draped anchor circles

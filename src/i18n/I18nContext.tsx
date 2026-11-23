@@ -81,12 +81,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = t.meta.documentTitle;
-    const descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (descMeta) {
-      descMeta.content = t.meta.documentDescription;
-    }
-  }, [locale, t]);
+  }, [locale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({
