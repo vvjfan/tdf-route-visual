@@ -1,0 +1,311 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #F2EFE9;
+  --paper-elevated: #FAF8F4;
+  --paper-sunk: #E6E1D8;
+  --ink: #111110;
+  --ink-muted: #5C5953;
+  --ink-hairline: rgba(17, 17, 16, 0.14);
+  --ink-hairline-strong: rgba(17, 17, 16, 0.28);
+
+  --jaune: #FFD400;
+  --jaune-ink: #8C6D00;
+  --pois: #D62828;
+  --vert: #1B7A43;
+  --chrono: #1E4D8C;
+
+  --glass-paper: rgba(242, 239, 233, 0.86);
+  --glass-elevated: rgba(250, 248, 244, 0.92);
+
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  color-scheme: light;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background-color: var(--jaune);
+    color: var(--ink);
+  }
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-telemetry {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle archival paper grain overlay */
+.paper-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.036'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+/* Custom hairline scrollbars inside modals/drawers */
+.swiss-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(17, 17, 16, 0.25) transparent;
+}
+.swiss-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.swiss-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.swiss-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 17, 16, 0.22);
+  border-radius: 999px;
+}
+
+/* =========================================================================
+   Native Modal Dialog & Slide-Over Drawer (Modern Web Guidance compliant)
+   - Never set `display` unconditionally on `dialog`; scope to `dialog[open]`
+   - Prevent background page scroll chaining via `dialog:modal` + `::backdrop`
+   - Top-layer discrete entry/exit via @starting-style, overlay, allow-discrete
+   ========================================================================= */
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Shared base dialog styling (closed state) */
+dialog.tdf-modal,
+dialog.tdf-drawer {
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper-elevated);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.34s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.tdf-modal::backdrop,
+dialog.tdf-drawer::backdrop {
+  background-color: rgba(17, 17, 16, 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.34s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+/* Center Modal (Schedule Index) */
+dialog.tdf-modal {
+  margin: auto;
+  width: min(1160px, calc(100vw - 2rem));
+  max-width: min(1160px, calc(100vw - 2rem));
+  height: min(86dvh, 880px);
+  max-height: min(86dvh, 880px);
+  border: 1px solid var(--ink-hairline-strong);
+  border-radius: 14px;
+  box-shadow: 0 30px 90px -20px rgba(17, 17, 16, 0.28);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.97) translateY(8px);
+  }
+}
+
+dialog.tdf-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Right Slide-Over Drawer (Stage Dossier) */
+dialog.tdf-drawer {
+  margin: 0;
+  margin-left: auto;
+  inset: 0 0 0 auto;
+  width: min(640px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-left: 1px solid var(--ink-hairline-strong);
+  box-shadow: -24px 0 70px -18px rgba(17, 17, 16, 0.24);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(100%);
+  }
+}
+
+dialog.tdf-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Open state + @starting-style + data-closing fallback for Safari/Firefox */
+:is(dialog.tdf-modal[open]):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1) translateY(0);
+
+    @starting-style {
+      transform: scale(0.97) translateY(8px);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgba(17, 17, 16, 0.36);
+    backdrop-filter: blur(4px);
+
+    @starting-style {
+      background-color: rgba(17, 17, 16, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+:is(dialog.tdf-drawer[open]):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(0);
+
+    @starting-style {
+      transform: translateX(100%);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgba(17, 17, 16, 0.32);
+    backdrop-filter: blur(3px);
+
+    @starting-style {
+      background-color: rgba(17, 17, 16, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.tdf-modal,
+  dialog.tdf-drawer,
+  dialog.tdf-modal::backdrop,
+  dialog.tdf-drawer::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Editorial Curtain Preloader Wipe */
+.preloader-curtain {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 0.72s cubic-bezier(0.77, 0, 0.175, 1), opacity 0.45s ease;
+}
+
+.preloader-curtain.is-leaving {
+  clip-path: inset(0 0 100% 0);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preloader-curtain {
+    transition: opacity 0.15s ease;
+  }
+  .preloader-curtain.is-leaving {
+    clip-path: inset(0 0 0 0);
+    opacity: 0;
+  }
+}
+
+/* Subtle pulse dot for active stage markers */
+@keyframes beacon-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.beacon-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: beacon-ring 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+}
+
+/* Focus rings for accessible keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* MapLibre compact attribution positioned cleanly above bottom scrubber */
+.maplibregl-ctrl-bottom-right {
+  bottom: 112px !important;
+  right: 12px !important;
+  z-index: 15 !important;
+}
+
+@media (min-width: 640px) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: 186px !important;
+    right: 28px !important;
+  }
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--glass-paper) !important;
+  border: 1px solid var(--ink-hairline) !important;
+  color: var(--ink-muted) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 9px !important;
+  backdrop-filter: blur(6px);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--ink) !important;
+}

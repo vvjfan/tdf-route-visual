@@ -1,0 +1,218 @@
+import { useRef, useState } from 'react';
+import { STAGES_2026, type Stage } from '../data/tdf2026';
+
+export type ScrubberFilter = 'all' | 'mountain' | 'hilly' | 'flat' | 'tt' | 'watchlist';
+
+interface StageScrubberProps {
+  activeStage: number;
+  activeFilter: ScrubberFilter;
+  matchingStages: Set<number> | null;
+  watchlist: Set<number>;
+  onSelectStage: (stage: number) => void;
+  onChangeFilter: (filter: ScrubberFilter) => void;
+}
+
+const FILTER_OPTIONS: { id: ScrubberFilter; label: string; shortLabel: string }[] = [
+  { id: 'all', label: 'All (21)', shortLabel: 'All' },
+  { id: 'mountain', label: 'Mountain', shortLabel: 'Mtn' },
+  { id: 'hilly', label: 'Hilly', shortLabel: 'Hilly' },
+  { id: 'flat', label: 'Flat', shortLabel: 'Flat' },
+  { id: 'tt', label: 'Time Trials', shortLabel: 'TT' },
+  { id: 'watchlist', label: '★ Watchlist', shortLabel: '★' },
+];
+
+export function StageScrubber({
+  activeStage,
+  activeFilter,
+  matchingStages,
+  watchlist,
+  onSelectStage,
+  onChangeFilter,
+}: StageScrubberProps) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [hoveredStage, setHoveredStage] = useState<Stage | null>(null);
+
+  const pickStageFromClientX = (clientX: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const buttons = track.querySelectorAll<HTMLElement>('[data-stage-num]');
+    let bestNum = activeStage;
+    let bestDist = Infinity;
+    buttons.forEach((btn) => {
+      const rect = btn.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      const dist = Math.abs(clientX - center);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestNum = Number(btn.dataset.stageNum);
+      }
+    });
+    if (!Number.isNaN(bestNum) && bestNum !== activeStage) {
+      onSelectStage(bestNum);
+    }
+  };
+
+  return (
+    <nav
+      aria-label="21-Stage Elevation Scrubber"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ink-hairline-strong)] bg-[var(--glass-elevated)] backdrop-blur-md"
+    >
+      {/* Hover preview pill */}
+      {hoveredStage && (
+        <div
+          className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1 text-[11px] font-mono-telemetry text-[var(--paper-elevated)] shadow-md whitespace-nowrap"
+          role="status"
+        >
+          <span className="text-[var(--jaune)] font-semibold">
+            E{String(hoveredStage.number).padStart(2, '0')}
+          </span>
+          <span>
+            {hoveredStage.startTown} → {hoveredStage.finishTown}
+          </span>
+          <span className="text-white/60">·</span>
+          <span>{hoveredStage.distanceKm} km</span>
+          <span className="text-white/60">·</span>
+          <span>{hoveredStage.elevationGainM.toLocaleString()} m D+</span>
+        </div>
+      )}
+
+      <div className="mx-auto max-w-[1440px] px-3 sm:px-6 pt-2 pb-2.5">
+        {/* Compact filter tabs */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--ink-hairline)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1 w-full sm:w-auto justify-between sm:justify-start">
+            {FILTER_OPTIONS.map((opt) => {
+              const selected = activeFilter === opt.id;
+              const desktopLabel =
+                opt.id === 'watchlist' ? `★ Watchlist (${watchlist.size})` : opt.label;
+              const mobileLabel =
+                opt.id === 'watchlist' ? `★ (${watchlist.size})` : opt.shortLabel;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeFilter(opt.id)}
+                  className={`shrink-0 rounded-full px-2 sm:px-2.5 py-0.5 font-mono-telemetry text-[10px] uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[var(--ink)] text-[var(--paper-elevated)]'
+                      : 'text-[var(--ink-muted)] hover:bg-[var(--paper-sunk)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span className="sm:hidden">{mobileLabel}</span>
+                  <span className="hidden sm:inline">{desktopLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="hidden md:inline font-mono-telemetry text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)] shrink-0">
+            Drag or Click Horizon · 00–21
+          </span>
+        </div>
+
+        {/* 21 Proportional Elevation Bars + 00 Overview + Rest Day Dividers */}
+        <div
+          ref={trackRef}
+          className="mt-2 flex items-end gap-1 sm:gap-1.5 h-12 select-none touch-none"
+          onPointerDown={(e) => {
+            setDragging(true);
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            pickStageFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (dragging) pickStageFromClientX(e.clientX);
+          }}
+          onPointerUp={() => setDragging(false)}
+          onPointerCancel={() => setDragging(false)}
+        >
+          {/* Overview 00 */}
+          <button
+            type="button"
+            data-stage-num={0}
+            onClick={() => onSelectStage(0)}
+            className={`group flex flex-col items-center justify-end h-full px-1.5 sm:px-2 rounded transition-colors cursor-pointer ${
+              activeStage === 0
+                ? 'bg-[var(--jaune)]/30 text-[var(--ink)]'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+            aria-label="Overview 00"
+            aria-current={activeStage === 0 ? 'page' : undefined}
+          >
+            <span
+              className={`w-2 h-2 rounded-full border border-[var(--ink)] mb-1.5 ${
+                activeStage === 0 ? 'bg-[var(--jaune)]' : 'bg-transparent'
+              }`}
+            />
+            <span className="font-mono-telemetry text-[9px] font-semibold leading-none">
+              00
+            </span>
+          </button>
+
+          {STAGES_2026.map((stage) => {
+            const isActive = activeStage === stage.number;
+            const isMatch = !matchingStages || matchingStages.has(stage.number);
+            const isStarred = watchlist.has(stage.number);
+            const barPx = Math.max(8, Math.round((stage.elevationGainM / 5600) * 32));
+            const showRestAfter = stage.number === 9 || stage.number === 15;
+
+            return (
+              <div key={stage.number} className="contents">
+                <button
+                  type="button"
+                  data-stage-num={stage.number}
+                  onClick={() => onSelectStage(stage.number)}
+                  onMouseEnter={() => setHoveredStage(stage)}
+                  onMouseLeave={() => setHoveredStage(null)}
+                  aria-label={`Stage ${stage.number}: ${stage.startTown} to ${stage.finishTown}, ${stage.elevationGainM}m gain`}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group relative flex-1 min-w-0 h-full flex flex-col items-center justify-end pb-0.5 rounded-t transition-opacity cursor-pointer ${
+                    isMatch ? 'opacity-100' : 'opacity-25 hover:opacity-70'
+                  }`}
+                >
+                  {isStarred && (
+                    <span
+                      className="mb-0.5 h-1 w-1 rounded-full bg-[var(--jaune-ink)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={`w-full max-w-[26px] rounded-t-[2px] border transition-all ${
+                      isActive
+                        ? 'bg-[var(--jaune)] border-[var(--ink)]'
+                        : stage.type === 'mountain'
+                          ? 'bg-[var(--ink)]/80 border-transparent group-hover:bg-[var(--ink)]'
+                          : 'bg-[var(--ink)]/35 border-transparent group-hover:bg-[var(--ink)]/70'
+                    }`}
+                    style={{ height: `${barPx}px` }}
+                  />
+                  <span
+                    className={`mt-1 font-mono-telemetry text-[9px] leading-none ${
+                      isActive
+                        ? 'font-bold text-[var(--ink)]'
+                        : 'text-[var(--ink-muted)] group-hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {String(stage.number).padStart(2, '0')}
+                  </span>
+                </button>
+
+                {showRestAfter && (
+                  <div
+                    className="hidden sm:flex flex-col items-center justify-end h-full px-1 text-[var(--ink-muted)]"
+                    title={stage.number === 9 ? 'Rest Day 1 · Jul 13' : 'Rest Day 2 · Jul 20'}
+                    aria-hidden="true"
+                  >
+                    <span className="w-px h-6 bg-[var(--ink-hairline-strong)] mb-1" />
+                    <span className="font-mono-telemetry text-[8px] uppercase opacity-70">
+                      {stage.number === 9 ? 'R1' : 'R2'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+}

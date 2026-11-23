@@ -1,0 +1,401 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarPlus,
+  Compass,
+  FileText,
+  Mountain,
+  Search,
+  Star,
+  X,
+} from 'lucide-react';
+import {
+  REST_DAYS,
+  STAGES_2026,
+  buildElevationProfile,
+  buildSparklineSvgPath,
+  getStageTypeAccent,
+  getStageTypeLabel,
+} from '../data/tdf2026';
+import { downloadFullTourIcs } from '../utils/icsExport';
+import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
+import { attachLightDismiss, closeTopLayer } from '../utils/topLayer';
+import type { ScrubberFilter } from './StageScrubber';
+
+interface ScheduleIndexModalProps {
+  open: boolean;
+  activeStage: number;
+  filter: ScrubberFilter;
+  watchlist: Set<number>;
+  showDualTime: boolean;
+  onChangeFilter: (f: ScrubberFilter) => void;
+  onToggleWatch: (stageNumber: number) => void;
+  onFlyToStage: (stageNumber: number) => void;
+  onOpenDossier: (stageNumber: number) => void;
+  onRequestClose: () => void;
+}
+
+const TABS: { id: ScrubberFilter; label: string }[] = [
+  { id: 'all', label: 'All Stages' },
+  { id: 'mountain', label: 'Mountain' },
+  { id: 'hilly', label: 'Hilly' },
+  { id: 'flat', label: 'Flat' },
+  { id: 'tt', label: 'Time Trials' },
+  { id: 'watchlist', label: '★ Watchlist' },
+];
+
+export function ScheduleIndexModal({
+  open,
+  activeStage,
+  filter,
+  watchlist,
+  showDualTime,
+  onChangeFilter,
+  onToggleWatch,
+  onFlyToStage,
+  onOpenDossier,
+  onRequestClose,
+}: ScheduleIndexModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = useState('');
+  useTemporalReady();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open) {
+      if (!dialog.open) {
+        dialog.showModal();
+        requestAnimationFrame(() => closeBtnRef.current?.focus());
+      }
+    } else if (dialog.open) {
+      void closeTopLayer(dialog);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      onRequestClose();
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
+    const cleanupLightDismiss = attachLightDismiss(dialog, onRequestClose);
+
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      cleanupLightDismiss();
+    };
+  }, [onRequestClose]);
+
+  const filteredStages = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return STAGES_2026.filter((s) => {
+      if (filter === 'mountain' && s.type !== 'mountain') return false;
+      if (filter === 'hilly' && s.type !== 'hilly') return false;
+      if (filter === 'flat' && s.type !== 'flat') return false;
+      if (filter === 'tt' && s.type !== 'itt' && s.type !== 'ttt') return false;
+      if (filter === 'watchlist' && !watchlist.has(s.number)) return false;
+
+      if (!q) return true;
+      const climbNames = s.climbs.map((c) => c.name.toLowerCase()).join(' ');
+      return (
+        s.startTown.toLowerCase().includes(q) ||
+        s.finishTown.toLowerCase().includes(q) ||
+        s.region.toLowerCase().includes(q) ||
+        String(s.number) === q ||
+        climbNames.includes(q)
+      );
+    });
+  }, [filter, watchlist, query]);
+
+  const totalKm = useMemo(
+    () => filteredStages.reduce((acc, s) => acc + s.distanceKm, 0),
+    [filteredStages],
+  );
+  const totalGain = useMemo(
+    () => filteredStages.reduce((acc, s) => acc + s.elevationGainM, 0),
+    [filteredStages],
+  );
+
+  const showRestDays = filter === 'all' && query.trim() === '';
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="tdf-modal"
+      aria-labelledby="schedule-index-title"
+      {...({ closedby: 'any' } as Record<string, string>)}
+    >
+      {/* Modal Header */}
+      <div className="shrink-0 border-b border-[var(--ink-hairline-strong)] bg-[var(--paper)] px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 font-mono-telemetry text-[11px] uppercase tracking-[0.18em] text-[var(--ink-muted)]">
+              <span className="inline-block h-2.5 w-2.5 bg-[var(--jaune)] border border-[var(--ink)]" />
+              <span>Tour de France 2026 · 113e Édition</span>
+            </div>
+            <h2
+              id="schedule-index-title"
+              className="mt-1 font-serif-editorial text-3xl sm:text-4xl leading-none tracking-tight text-[var(--ink)]"
+            >
+              Official Race Schedule Index
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadFullTourIcs(STAGES_2026)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
+            >
+              <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Export Full Tour (.ics)</span>
+              <span className="sm:hidden">.ics</span>
+            </button>
+
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onRequestClose}
+              aria-label="Close Schedule Index"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Search + Filter Bar */}
+        <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {TABS.map((tab) => {
+              const selected = filter === tab.id;
+              const label =
+                tab.id === 'watchlist' ? `★ Watchlist (${watchlist.size})` : tab.label;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onChangeFilter(tab.id)}
+                  className={`rounded-full px-3 py-1 font-mono-telemetry text-[11px] uppercase tracking-[0.08em] border transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-elevated)]'
+                      : 'border-[var(--ink-hairline)] bg-[var(--paper-elevated)] text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="City, col, or stage #..."
+                aria-label="Filter stages by city, mountain col, or stage number"
+                className="w-full rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] py-1.5 pl-8 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              />
+            </div>
+
+            <div className="hidden sm:flex items-center gap-2 font-mono-telemetry text-[11px] text-[var(--ink-muted)] whitespace-nowrap">
+              <span className="font-semibold text-[var(--ink)]">{filteredStages.length}</span>
+              <span>stages</span>
+              <span>·</span>
+              <span>{totalKm.toFixed(0)} km</span>
+              <span>·</span>
+              <span>{totalGain.toLocaleString()} m D+</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Scrollable Swiss Timetable */}
+      <div className="flex-1 overflow-y-auto swiss-scroll px-4 py-3 sm:px-7 sm:py-4">
+        {filteredStages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <p className="font-serif-editorial text-2xl text-[var(--ink)]">
+              No stages match your current filter.
+            </p>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              {filter === 'watchlist'
+                ? 'Star stages from the map HUD, Dossier, or table to build your personal Watchlist.'
+                : 'Clear the search query or switch back to All Stages.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                onChangeFilter('all');
+              }}
+              className="mt-4 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-4 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--ink-hairline)]">
+            {filteredStages.map((stage) => {
+              const isCurrent = stage.number === activeStage;
+              const isStarred = watchlist.has(stage.number);
+              const accent = getStageTypeAccent(stage.type);
+              const profile = buildElevationProfile(stage);
+              const { linePath, areaPath } = buildSparklineSvgPath(profile, 130, 32, 2700);
+              const times = formatStageScheduleTimes(
+                stage.dateIso,
+                stage.startTimeCest,
+                stage.finishTimeCest,
+              );
+              const restAfter = showRestDays
+                ? REST_DAYS.find((r) => r.afterStage === stage.number)
+                : undefined;
+
+              return (
+                <div key={stage.number}>
+                  <div
+                    className={`grid grid-cols-1 md:grid-cols-[72px_1fr_140px_135px_auto] items-center gap-3 py-3.5 px-2.5 rounded-lg transition-colors ${
+                      isCurrent ? 'bg-[var(--jaune)]/15' : 'hover:bg-[var(--paper)]/80'
+                    }`}
+                  >
+                    {/* Stage # & Star */}
+                    <div className="flex items-center justify-between md:justify-start gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleWatch(stage.number)}
+                        aria-pressed={isStarred}
+                        aria-label={`Toggle Watchlist for Stage ${stage.number}`}
+                        className="p-1 rounded-full hover:bg-[var(--paper-sunk)] transition-colors cursor-pointer"
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 ${
+                            isStarred
+                              ? 'fill-[var(--jaune)] text-[var(--ink)]'
+                              : 'text-[var(--ink-muted)]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <span className="font-mono-telemetry text-sm font-semibold text-[var(--ink)]">
+                        {String(stage.number).padStart(2, '0')}
+                      </span>
+                    </div>
+
+                    {/* Route, Date & Climbs */}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-serif-editorial text-xl sm:text-[1.35rem] leading-tight text-[var(--ink)]">
+                          {stage.startTown} → {stage.finishTown}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-telemetry text-[10px] uppercase tracking-wider ${accent.badgeBg} ${accent.badgeText}`}
+                        >
+                          {getStageTypeLabel(stage.type)}
+                        </span>
+                        {stage.isSummitFinish && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--jaune)] px-1.5 py-0.5 font-mono-telemetry text-[9px] font-semibold uppercase">
+                            <Mountain className="h-2.5 w-2.5" aria-hidden="true" />
+                            Summit
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
+                        <span className="text-[var(--ink)]">{stage.dateLabel}</span>
+                        <span>·</span>
+                        <span>{times.cestRange}</span>
+                        {showDualTime && !times.isSameTimezone && (
+                          <span className="text-[var(--jaune-ink)] font-medium">
+                            ({times.localRange}
+                            {times.dayOffsetLabel ? ` ${times.dayOffsetLabel}` : ''})
+                          </span>
+                        )}
+                        <span className="hidden sm:inline">·</span>
+                        <span className="hidden sm:inline">{stage.region}</span>
+                      </div>
+                    </div>
+
+                    {/* Distance & Vertical Gain */}
+                    <div className="flex md:flex-col items-baseline md:items-end justify-between md:justify-center gap-2 font-mono-telemetry text-xs">
+                      <span className="font-semibold text-[var(--ink)]">
+                        {stage.distanceKm.toFixed(1)} km
+                      </span>
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        {stage.elevationGainM.toLocaleString()} m D+
+                      </span>
+                    </div>
+
+                    {/* Mini Sparkline */}
+                    <div className="hidden md:block">
+                      <svg
+                        viewBox="0 0 130 32"
+                        className="w-full h-8 overflow-visible"
+                        aria-hidden="true"
+                      >
+                        <path d={areaPath} fill="rgba(255, 212, 0, 0.25)" />
+                        <path
+                          d={linePath}
+                          fill="none"
+                          stroke="#111110"
+                          strokeWidth="1.4"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onFlyToStage(stage.number)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--jaune)] cursor-pointer"
+                      >
+                        <Compass className="h-3 w-3" aria-hidden="true" />
+                        <span>Fly</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDossier(stage.number)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 text-[11px] font-medium text-[var(--paper-elevated)] transition-colors hover:bg-[#2A2925] cursor-pointer"
+                      >
+                        <FileText className="h-3 w-3" aria-hidden="true" />
+                        <span>Dossier</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {restAfter && (
+                    <div className="my-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--ink-hairline-strong)] bg-[var(--paper)] px-3.5 py-2 font-mono-telemetry text-[11px] text-[var(--ink-muted)]">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-[var(--paper-sunk)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--ink)]">
+                          Rest Day
+                        </span>
+                        <span className="font-medium text-[var(--ink)]">
+                          {restAfter.dateLabel}
+                        </span>
+                        <span>·</span>
+                        <span>{restAfter.location}</span>
+                      </div>
+                      <span className="text-[10px] hidden sm:inline">{restAfter.note}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
