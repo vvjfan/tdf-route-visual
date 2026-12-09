@@ -1,0 +1,3 @@
+{
+  "install": "if [ -f pnpm-lock.yaml ]; then CI=true pnpm install --frozen-lockfile; else CI=true pnpm install; fi"
+}
