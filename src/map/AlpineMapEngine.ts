@@ -567,9 +567,9 @@ export class AlpineMapEngine {
         'line-join': 'round',
       },
       paint: {
-        'line-color': '#2B2925',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.5, 10, 2.6, 14, 3.5],
-        'line-opacity': 0.42,
+        'line-color': '#FFD400',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 2.2, 10, 3.4, 14, 4.4],
+        'line-opacity': 0.92,
       },
     });
 
@@ -585,7 +585,7 @@ export class AlpineMapEngine {
       paint: {
         'line-color': '#111110',
         'line-opacity': 0.85,
-        'line-width': 4.5,
+        'line-width': 5.5,
       },
     });
 
@@ -1040,6 +1040,54 @@ export class AlpineMapEngine {
 
   private applyFilterToMap(matchingStages: Set<number> | null): void {
     if (!this.map.getLayer('all-stages-line')) return;
+    const isOverview = this.activeStage === 0;
+
+    if (isOverview) {
+      this.map.setPaintProperty('all-stages-line', 'line-width', [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        4,
+        2.2,
+        10,
+        3.4,
+        14,
+        4.4,
+      ]);
+
+      if (!matchingStages) {
+        this.map.setPaintProperty('all-stages-line', 'line-color', '#FFD400');
+        this.map.setPaintProperty('all-stages-line', 'line-opacity', 0.92);
+        return;
+      }
+
+      const ids = [...matchingStages];
+      this.map.setPaintProperty('all-stages-line', 'line-color', [
+        'case',
+        ['in', ['get', 'stageNumber'], ['literal', ids]],
+        '#FFD400',
+        '#7C786E',
+      ]);
+      this.map.setPaintProperty('all-stages-line', 'line-opacity', [
+        'case',
+        ['in', ['get', 'stageNumber'], ['literal', ids]],
+        1,
+        0.18,
+      ]);
+      return;
+    }
+
+    this.map.setPaintProperty('all-stages-line', 'line-width', [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      4,
+      1.5,
+      10,
+      2.6,
+      14,
+      3.5,
+    ]);
 
     if (!matchingStages) {
       this.map.setPaintProperty('all-stages-line', 'line-opacity', [
