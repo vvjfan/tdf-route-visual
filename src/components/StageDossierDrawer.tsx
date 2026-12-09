@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   CalendarPlus,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Mountain,
+  Route,
+  Scissors,
   Star,
   X,
 } from 'lucide-react';
@@ -16,23 +20,38 @@ import {
   getLocalizedStage,
   getLocalizedStageTypeLabel,
 } from '../i18n/localization';
-import { downloadStageIcs } from '../utils/icsExport';
-import { extractStageSegment } from '../utils/routeExport';
+import {
+  extractStageSegmentPreview,
+  type StageSegmentPreview,
+} from '../utils/routeExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
 import { attachLightDismiss, closeTopLayer } from '../utils/topLayer';
 import { ElevationProfileChart } from './ElevationProfileChart';
 import { RouteExportPanel } from './RouteExportPanel';
 
-interface StageDossierDrawerProps {
+export interface StageDossierDrawerProps {
   open: boolean;
   edition: TourEdition;
   stage: Stage | null;
   isWatched: boolean;
+  initialFocusClimbIndex?: number | null;
   onToggleWatch: (stageNumber: number) => void;
   onSelectStage: (stageNumber: number) => void;
   onHighlightSegment?: (coords: [number, number][] | null) => void;
+  onExportStageIcs?: (stage: Stage) => void;
+  onNotify?: (message: string) => void;
   onFlyAndClose: (stageNumber: number) => void;
   onRequestClose: () => void;
+}
+
+function getClimbSliceRange(stage: Stage, climbIndex: number): [number, number] | null {
+  const climb = stage.climbs[climbIndex];
+  if (!climb) return null;
+  const cStart = Number(Math.max(0, climb.kmMarker - climb.lengthKm).toFixed(1));
+  const cEnd = Number(Math.min(stage.distanceKm, climb.kmMarker).toFixed(1));
+  const adjustedStart =
+    cEnd - cStart < 1 ? Number(Math.max(0, cEnd - 1.0).toFixed(1)) : cStart;
+  return [adjustedStart, cEnd];
 }
 
 export function StageDossierDrawer({
@@ -40,29 +59,39 @@ export function StageDossierDrawer({
   edition,
   stage,
   isWatched,
+  initialFocusClimbIndex,
   onToggleWatch,
   onSelectStage,
   onHighlightSegment,
+  onExportStageIcs,
+  onNotify,
   onFlyAndClose,
   onRequestClose,
 }: StageDossierDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  useTemporalReady();
+  const [mountedBody, setMountedBody] = useState(Boolean(open && stage));
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  if (open && stage && !mountedBody) {
+    setMountedBody(true);
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open && stage) {
+    if (open && stage && mountedBody) {
+      dialog.removeAttribute('data-closing');
       if (!dialog.open) {
         dialog.showModal();
         requestAnimationFrame(() => closeBtnRef.current?.focus());
       }
-    } else if (dialog.open) {
+    } else if ((!open || !stage) && dialog.open) {
       void closeTopLayer(dialog);
     }
-  }, [open, stage]);
+  }, [open, stage, mountedBody]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -73,16 +102,23 @@ export function StageDossierDrawer({
       onRequestClose();
     };
 
+    const handleClose = () => {
+      setMountedBody(false);
+      if (openRef.current) {
+        onRequestClose();
+      }
+    };
+
     dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('close', handleClose);
     const cleanupLightDismiss = attachLightDismiss(dialog, onRequestClose);
 
     return () => {
       dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('close', handleClose);
       cleanupLightDismiss();
     };
   }, [onRequestClose]);
-
-  const activeStage = stage;
 
   return (
     <dialog
@@ -91,17 +127,20 @@ export function StageDossierDrawer({
       aria-labelledby="dossier-stage-title"
       {...({ closedby: 'any' } as Record<string, string>)}
     >
-      {activeStage && (
+      {mountedBody && stage && (
         <StageDossierBody
-          key={`${edition.year}-${activeStage.number}`}
+          key={`${edition.year}-${stage.number}`}
           open={open}
           edition={edition}
-          stage={activeStage}
+          stage={stage}
           isWatched={isWatched}
+          initialFocusClimbIndex={initialFocusClimbIndex}
           closeBtnRef={closeBtnRef}
           onToggleWatch={onToggleWatch}
           onSelectStage={onSelectStage}
           onHighlightSegment={onHighlightSegment}
+          onExportStageIcs={onExportStageIcs}
+          onNotify={onNotify}
           onFlyAndClose={onFlyAndClose}
           onRequestClose={onRequestClose}
         />
@@ -115,10 +154,13 @@ interface StageDossierBodyProps {
   edition: TourEdition;
   stage: Stage;
   isWatched: boolean;
+  initialFocusClimbIndex?: number | null;
   closeBtnRef: RefObject<HTMLButtonElement | null>;
   onToggleWatch: (stageNumber: number) => void;
   onSelectStage: (stageNumber: number) => void;
   onHighlightSegment?: (coords: [number, number][] | null) => void;
+  onExportStageIcs?: (stage: Stage) => void;
+  onNotify?: (message: string) => void;
   onFlyAndClose: (stageNumber: number) => void;
   onRequestClose: () => void;
 }
@@ -128,33 +170,129 @@ function StageDossierBody({
   edition,
   stage,
   isWatched,
+  initialFocusClimbIndex,
   closeBtnRef,
   onToggleWatch,
   onSelectStage,
   onHighlightSegment,
+  onExportStageIcs,
+  onNotify,
   onFlyAndClose,
   onRequestClose,
 }: StageDossierBodyProps) {
-  const { locale, t } = useI18n();
-  const [exportRange, setExportRange] = useState<[number, number]>([0, stage.distanceKm]);
-  const [selectedPresetClimbIndex, setSelectedPresetClimbIndex] = useState<number | null>(null);
+  const { locale, t, zhVersion } = useI18n();
+  useTemporalReady();
 
+  const initialClimbIdx =
+    initialFocusClimbIndex != null &&
+    initialFocusClimbIndex >= 0 &&
+    initialFocusClimbIndex < stage.climbs.length
+      ? initialFocusClimbIndex
+      : null;
+
+  const [exportExpanded, setExportExpanded] = useState<boolean>(
+    () => initialFocusClimbIndex != null,
+  );
+  const [exportRange, setExportRange] = useState<[number, number]>(() => {
+    if (initialClimbIdx !== null) {
+      return getClimbSliceRange(stage, initialClimbIdx) ?? [0, stage.distanceKm];
+    }
+    return [0, stage.distanceKm];
+  });
+  const [selectedPresetClimbIndex, setSelectedPresetClimbIndex] = useState<number | null>(
+    () => initialClimbIdx,
+  );
+  const [focusedClimbIndex, setFocusedClimbIndex] = useState<number | null>(
+    () => initialClimbIdx,
+  );
+  const [focusedKm, setFocusedKm] = useState<number | null>(() =>
+    initialClimbIdx !== null ? stage.climbs[initialClimbIdx].kmMarker : null,
+  );
+  const [focusNonce, setFocusNonce] = useState(0);
+
+  const prevInitialFocusRef = useRef(initialFocusClimbIndex);
   useEffect(() => {
-    if (!open) {
-      onHighlightSegment?.(null);
+    if (prevInitialFocusRef.current === initialFocusClimbIndex) return;
+    prevInitialFocusRef.current = initialFocusClimbIndex;
+    if (
+      initialFocusClimbIndex == null ||
+      initialFocusClimbIndex < 0 ||
+      initialFocusClimbIndex >= stage.climbs.length
+    ) {
       return;
     }
-    const isSubSegment =
-      exportRange[0] > 0.2 || exportRange[1] < stage.distanceKm - 0.2;
-    if (isSubSegment) {
-      const seg = extractStageSegment(edition, stage, exportRange[0], exportRange[1]);
-      onHighlightSegment?.(seg.coordinates);
-    } else {
-      onHighlightSegment?.(null);
+    const range = getClimbSliceRange(stage, initialFocusClimbIndex);
+    setExportExpanded(true);
+    if (range) {
+      setExportRange(range);
     }
-  }, [open, edition, stage, exportRange, onHighlightSegment]);
+    setSelectedPresetClimbIndex(initialFocusClimbIndex);
+    setFocusedClimbIndex(initialFocusClimbIndex);
+    setFocusedKm(stage.climbs[initialFocusClimbIndex].kmMarker);
+    setFocusNonce((n) => n + 1);
+  }, [initialFocusClimbIndex, stage]);
 
-  const locStage = getLocalizedStage(edition.year, stage, locale);
+  const isSubSegment =
+    exportRange[0] > 0.2 || exportRange[1] < stage.distanceKm - 0.2;
+
+  const segmentPreview = useMemo<StageSegmentPreview | null>(() => {
+    if (!open || (!exportExpanded && !isSubSegment)) return null;
+    return extractStageSegmentPreview(edition, stage, exportRange[0], exportRange[1]);
+  }, [open, exportExpanded, isSubSegment, edition, stage, exportRange]);
+
+  const onHighlightSegmentRef = useRef(onHighlightSegment);
+  onHighlightSegmentRef.current = onHighlightSegment;
+  const highlightRafRef = useRef<number | null>(null);
+  const pendingCoordsRef = useRef<[number, number][] | null>(null);
+  const hasSentHighlightRef = useRef(false);
+
+  useEffect(() => {
+    if (highlightRafRef.current !== null) {
+      cancelAnimationFrame(highlightRafRef.current);
+      highlightRafRef.current = null;
+    }
+
+    if (!open || !isSubSegment || !segmentPreview) {
+      pendingCoordsRef.current = null;
+      if (hasSentHighlightRef.current) {
+        hasSentHighlightRef.current = false;
+        onHighlightSegmentRef.current?.(null);
+      }
+      return;
+    }
+
+    pendingCoordsRef.current = segmentPreview.coordinates;
+    highlightRafRef.current = requestAnimationFrame(() => {
+      highlightRafRef.current = null;
+      hasSentHighlightRef.current = true;
+      onHighlightSegmentRef.current?.(pendingCoordsRef.current);
+    });
+
+    return () => {
+      if (highlightRafRef.current !== null) {
+        cancelAnimationFrame(highlightRafRef.current);
+        highlightRafRef.current = null;
+      }
+    };
+  }, [open, isSubSegment, segmentPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightRafRef.current !== null) {
+        cancelAnimationFrame(highlightRafRef.current);
+        highlightRafRef.current = null;
+      }
+      if (hasSentHighlightRef.current) {
+        hasSentHighlightRef.current = false;
+        onHighlightSegmentRef.current?.(null);
+      }
+    };
+  }, []);
+
+  const locStage = useMemo(
+    () => getLocalizedStage(edition.year, stage, locale),
+    [edition.year, stage, locale, zhVersion],
+  );
   const accent = getStageTypeAccent(stage.type);
   const times = formatStageScheduleTimes(
     stage.dateIso,
@@ -162,6 +300,66 @@ function StageDossierBody({
     stage.finishTimeCest,
     locale,
   );
+
+  const prevStage = useMemo(
+    () => edition.stages.find((s) => s.number === stage.number - 1) ?? null,
+    [edition.stages, stage.number],
+  );
+  const nextStage = useMemo(
+    () => edition.stages.find((s) => s.number === stage.number + 1) ?? null,
+    [edition.stages, stage.number],
+  );
+  const prevLoc = useMemo(
+    () => (prevStage ? getLocalizedStage(edition.year, prevStage, locale) : null),
+    [edition.year, prevStage, locale, zhVersion],
+  );
+  const nextLoc = useMemo(
+    () => (nextStage ? getLocalizedStage(edition.year, nextStage, locale) : null),
+    [edition.year, nextStage, locale, zhVersion],
+  );
+
+  const prevTitle = prevLoc
+    ? `${t.dossier.prevAria} · #${String(prevLoc.number).padStart(2, '0')} (${prevLoc.startTown} → ${prevLoc.finishTown})`
+    : t.dossier.prevAria;
+  const nextTitle = nextLoc
+    ? `${t.dossier.nextAria} · #${String(nextLoc.number).padStart(2, '0')} (${nextLoc.startTown} → ${nextLoc.finishTown})`
+    : t.dossier.nextAria;
+
+  const handleExportStageIcs = () => {
+    if (onExportStageIcs) {
+      onExportStageIcs(stage);
+      return;
+    }
+    void import('../utils/icsExport').then(({ downloadStageIcs }) => {
+      downloadStageIcs(edition, stage, locale);
+      onNotify?.(t.app.toastExportedIcs(t.dossier.headerTitle(stage.number)));
+    });
+  };
+
+  const handleInspectClimb = (idx: number, kmMarker: number) => {
+    setFocusedClimbIndex(idx);
+    setFocusedKm(kmMarker);
+    setFocusNonce((n) => n + 1);
+  };
+
+  const handleSliceClimb = (idx: number) => {
+    const range = getClimbSliceRange(stage, idx);
+    if (!range) return;
+    setExportExpanded(true);
+    setExportRange(range);
+    setSelectedPresetClimbIndex(idx);
+    setFocusedClimbIndex(idx);
+    setFocusedKm(stage.climbs[idx].kmMarker);
+    setFocusNonce((n) => n + 1);
+  };
+
+  const selectedClimbLoc =
+    selectedPresetClimbIndex !== null ? locStage.climbs[selectedPresetClimbIndex] : undefined;
+  const activeSliceBadge = isSubSegment
+    ? selectedClimbLoc
+      ? `${selectedClimbLoc.name} · ${exportRange[0].toFixed(1)}–${exportRange[1].toFixed(1)} km`
+      : `${exportRange[0].toFixed(1)}–${exportRange[1].toFixed(1)} km`
+    : t.routeExport.fullStageButton(stage.distanceKm.toFixed(1));
 
   return (
     <>
@@ -180,6 +378,7 @@ function StageDossierBody({
             disabled={stage.number <= 1}
             onClick={() => onSelectStage(stage.number - 1)}
             aria-label={t.dossier.prevAria}
+            title={prevTitle}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -190,6 +389,7 @@ function StageDossierBody({
             disabled={stage.number >= edition.stages.length}
             onClick={() => onSelectStage(stage.number + 1)}
             aria-label={t.dossier.nextAria}
+            title={nextTitle}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -274,7 +474,7 @@ function StageDossierBody({
             </div>
             <button
               type="button"
-              onClick={() => downloadStageIcs(edition, stage, locale)}
+              onClick={handleExportStageIcs}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3 w-3" aria-hidden="true" />
@@ -349,26 +549,85 @@ function StageDossierBody({
             edition={edition}
             stage={stage}
             selectedRange={exportRange}
+            focusedKm={focusedKm}
+            focusNonce={focusNonce}
           />
         </div>
 
-        {/* Route Slicing & Cycling Computer / Virtual Trainer Export */}
-        <RouteExportPanel
-          edition={edition}
-          stage={stage}
-          range={exportRange}
-          selectedPresetClimbIndex={selectedPresetClimbIndex}
-          onChangeRange={(next, climbIdx) => {
-            setExportRange(next);
-            setSelectedPresetClimbIndex(climbIdx);
-          }}
-        />
+        {/* Collapsible Route Slicing & Device Export Disclosure */}
+        <div className="rounded-xl border border-[var(--ink-hairline-strong)] bg-[var(--paper)] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono-telemetry text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
+                  <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t.dossier.exportDisclosureTitle}</span>
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono-telemetry text-[10px] font-medium truncate max-w-[220px] ${
+                    isSubSegment
+                      ? 'border-[var(--pois)] bg-[var(--pois)]/10 text-[#A81B1B]'
+                      : 'border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] text-[var(--ink-muted)]'
+                  }`}
+                >
+                  {activeSliceBadge}
+                </span>
+              </div>
+              <p className="mt-0.5 font-mono-telemetry text-[10px] text-[var(--ink-muted)]">
+                {t.dossier.exportDisclosureSubtitle}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              aria-expanded={exportExpanded}
+              aria-controls={`dossier-export-panel-${stage.number}`}
+              onClick={() => setExportExpanded((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3 py-1.5 font-mono-telemetry text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer shrink-0"
+            >
+              <span>
+                {exportExpanded ? t.dossier.exportCollapseCta : t.dossier.exportExpandCta}
+              </span>
+              {exportExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {exportExpanded && segmentPreview && (
+            <div
+              id={`dossier-export-panel-${stage.number}`}
+              className="border-t border-[var(--ink-hairline)]"
+            >
+              <RouteExportPanel
+                edition={edition}
+                stage={stage}
+                range={exportRange}
+                selectedPresetClimbIndex={selectedPresetClimbIndex}
+                segment={segmentPreview}
+                embedded
+                onChangeRange={(next, climbIdx) => {
+                  setExportRange(next);
+                  setSelectedPresetClimbIndex(climbIdx);
+                }}
+                onNotify={onNotify}
+              />
+            </div>
+          )}
+        </div>
 
         {/* Categorized Climbs Table */}
         <div>
-          <h3 className="font-mono-telemetry text-[11px] uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-2">
-            {t.dossier.climbsHeading(locStage.climbs.length)}
-          </h3>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+            <h3 className="font-mono-telemetry text-[11px] uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              {t.dossier.climbsHeading(locStage.climbs.length)}
+            </h3>
+            {locStage.climbs.length > 0 && (
+              <p className="text-[11px] text-[var(--ink-muted)]">{t.dossier.climbHint}</p>
+            )}
+          </div>
           {locStage.climbs.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--ink-hairline-strong)] bg-[var(--paper)]/70 p-4 text-xs text-[var(--ink-muted)]">
               {t.dossier.noClimbsNotice}
@@ -390,46 +649,91 @@ function StageDossierBody({
                     <th scope="col" className="py-2 px-2 text-right">
                       {t.dossier.colLength}
                     </th>
-                    <th scope="col" className="py-2 pl-2 pr-3 text-right">
+                    <th scope="col" className="py-2 px-2 text-right">
                       {t.dossier.colSummit}
+                    </th>
+                    <th scope="col" className="py-2 pl-2 pr-3 text-right">
+                      <span className="sr-only">{t.dossier.climbActionSlice}</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--ink-hairline)] text-xs">
-                  {locStage.climbs.map((climb, i) => (
-                    <tr key={`${climb.name}-${i}`}>
-                      <td className="py-2.5 pl-3 pr-2">
-                        <span
-                          className={`inline-flex items-center justify-center min-w-[28px] whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono-telemetry text-[10px] font-bold ${
-                            climb.category === 'HC'
-                              ? 'bg-[var(--pois)] text-white'
-                              : climb.category === '1'
-                                ? 'bg-[#B52222]/15 text-[#8E1616]'
-                                : 'bg-[var(--paper-sunk)] text-[var(--ink)]'
-                          }`}
-                        >
-                          {formatClimbCategory(climb.category, locale)}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-2 font-medium text-[var(--ink)]">
-                        {climb.name}
-                        {climb.isSummitFinish && (
-                          <span className="ml-1.5 font-mono-telemetry text-[9px] uppercase text-[var(--jaune-ink)]">
-                            {t.dossier.climbFinishTag}
+                  {locStage.climbs.map((climb, i) => {
+                    const isSliced = !isSubSegment ? false : selectedPresetClimbIndex === i;
+                    const isFocused = focusedClimbIndex === i;
+                    return (
+                      <tr
+                        key={`${climb.name}-${i}`}
+                        onClick={() => handleInspectClimb(i, climb.kmMarker)}
+                        className={`cursor-pointer transition-colors ${
+                          isSliced
+                            ? 'bg-[var(--pois)]/8'
+                            : isFocused
+                              ? 'bg-[var(--jaune)]/18'
+                              : 'hover:bg-[var(--paper)]/80'
+                        }`}
+                      >
+                        <td className="py-2.5 pl-3 pr-2">
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[28px] whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono-telemetry text-[10px] font-bold ${
+                              climb.category === 'HC'
+                                ? 'bg-[var(--pois)] text-white'
+                                : climb.category === '1'
+                                  ? 'bg-[#B52222]/15 text-[#8E1616]'
+                                  : 'bg-[var(--paper-sunk)] text-[var(--ink)]'
+                            }`}
+                          >
+                            {formatClimbCategory(climb.category, locale)}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono-telemetry text-[var(--ink-muted)]">
-                        {climb.kmMarker.toFixed(1)}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono-telemetry text-[var(--ink)]">
-                        {climb.lengthKm} km @ {climb.avgGradientPct}%
-                      </td>
-                      <td className="py-2.5 pl-2 pr-3 text-right font-mono-telemetry font-semibold text-[var(--ink)]">
-                        {climb.altitudeM} m
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-2.5 px-2 font-medium text-[var(--ink)]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleInspectClimb(i, climb.kmMarker);
+                            }}
+                            title={t.dossier.climbActionInspect}
+                            className="text-left hover:underline decoration-[var(--jaune)] decoration-2 underline-offset-4 cursor-pointer"
+                          >
+                            {climb.name}
+                          </button>
+                          {climb.isSummitFinish && (
+                            <span className="ml-1.5 font-mono-telemetry text-[9px] uppercase text-[var(--jaune-ink)]">
+                              {t.dossier.climbFinishTag}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono-telemetry text-[var(--ink-muted)]">
+                          {climb.kmMarker.toFixed(1)}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono-telemetry text-[var(--ink)]">
+                          {climb.lengthKm} km @ {climb.avgGradientPct}%
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono-telemetry font-semibold text-[var(--ink)]">
+                          {climb.altitudeM} m
+                        </td>
+                        <td className="py-2.5 pl-2 pr-3 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSliceClimb(i);
+                            }}
+                            aria-pressed={isSliced}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-telemetry text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                              isSliced
+                                ? 'border-[var(--pois)] bg-[var(--pois)] text-white'
+                                : 'border-[var(--ink-hairline-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)] hover:bg-[var(--jaune)]'
+                            }`}
+                          >
+                            <Scissors className="h-2.5 w-2.5" aria-hidden="true" />
+                            <span>{t.dossier.climbActionSlice}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -471,3 +775,4 @@ function StageDossierBody({
     </>
   );
 }
+

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   CalendarPlus,
   Compass,
@@ -13,22 +13,24 @@ import {
   buildElevationProfile,
   buildSparklineSvgPath,
   getStageTypeAccent,
+  type RestDay,
   type TourEdition,
   type TourYear,
 } from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  ensureAllZhLoaded,
   getLocalizedEditionMetadata,
   getLocalizedRestDay,
   getLocalizedStage,
   getLocalizedStageTypeLabel,
+  getStageSearchIndex,
 } from '../i18n/localization';
-import { downloadFullTourIcs } from '../utils/icsExport';
 import { formatStageScheduleTimes, useTemporalReady } from '../utils/timezone';
 import { attachLightDismiss, closeTopLayer } from '../utils/topLayer';
 import type { ScrubberFilter } from './StageScrubber';
 
-interface ScheduleIndexModalProps {
+export interface ScheduleIndexModalProps {
   open: boolean;
   edition: TourEdition;
   activeStage: number;
@@ -40,6 +42,7 @@ interface ScheduleIndexModalProps {
   onToggleWatch: (stageNumber: number) => void;
   onFlyToStage: (stageNumber: number) => void;
   onOpenDossier: (stageNumber: number) => void;
+  onExportFullIcs?: () => void;
   onRequestClose: () => void;
 }
 
@@ -64,28 +67,33 @@ export function ScheduleIndexModal({
   onToggleWatch,
   onFlyToStage,
   onOpenDossier,
+  onExportFullIcs,
   onRequestClose,
 }: ScheduleIndexModalProps) {
-  const { locale, t } = useI18n();
-  const locMeta = getLocalizedEditionMetadata(edition, locale);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const [query, setQuery] = useState('');
-  useTemporalReady();
+  const [mountedBody, setMountedBody] = useState(open);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  if (open && !mountedBody) {
+    setMountedBody(true);
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open) {
+    if (open && mountedBody) {
+      dialog.removeAttribute('data-closing');
       if (!dialog.open) {
         dialog.showModal();
         requestAnimationFrame(() => closeBtnRef.current?.focus());
       }
-    } else if (dialog.open) {
+    } else if (!open && dialog.open) {
       void closeTopLayer(dialog);
     }
-  }, [open]);
+  }, [open, mountedBody]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -96,14 +104,143 @@ export function ScheduleIndexModal({
       onRequestClose();
     };
 
+    const handleClose = () => {
+      setMountedBody(false);
+      if (openRef.current) {
+        onRequestClose();
+      }
+    };
+
     dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('close', handleClose);
     const cleanupLightDismiss = attachLightDismiss(dialog, onRequestClose);
 
     return () => {
       dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('close', handleClose);
       cleanupLightDismiss();
     };
   }, [onRequestClose]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="tdf-modal"
+      aria-labelledby="schedule-index-title"
+      {...({ closedby: 'any' } as Record<string, string>)}
+    >
+      {mountedBody && (
+        <ScheduleIndexBody
+          edition={edition}
+          activeStage={activeStage}
+          filter={filter}
+          watchlist={watchlist}
+          showDualTime={showDualTime}
+          closeBtnRef={closeBtnRef}
+          onChangeEdition={onChangeEdition}
+          onChangeFilter={onChangeFilter}
+          onToggleWatch={onToggleWatch}
+          onFlyToStage={onFlyToStage}
+          onOpenDossier={onOpenDossier}
+          onExportFullIcs={onExportFullIcs}
+          onRequestClose={onRequestClose}
+        />
+      )}
+    </dialog>
+  );
+}
+
+interface ScheduleIndexBodyProps {
+  edition: TourEdition;
+  activeStage: number;
+  filter: ScrubberFilter;
+  watchlist: Set<number>;
+  showDualTime: boolean;
+  closeBtnRef: RefObject<HTMLButtonElement | null>;
+  onChangeEdition: (year: TourYear) => void;
+  onChangeFilter: (f: ScrubberFilter) => void;
+  onToggleWatch: (stageNumber: number) => void;
+  onFlyToStage: (stageNumber: number) => void;
+  onOpenDossier: (stageNumber: number) => void;
+  onExportFullIcs?: () => void;
+  onRequestClose: () => void;
+}
+
+function ScheduleIndexBody({
+  edition,
+  activeStage,
+  filter,
+  watchlist,
+  showDualTime,
+  closeBtnRef,
+  onChangeEdition,
+  onChangeFilter,
+  onToggleWatch,
+  onFlyToStage,
+  onOpenDossier,
+  onExportFullIcs,
+  onRequestClose,
+}: ScheduleIndexBodyProps) {
+  const { locale, t, zhVersion } = useI18n();
+  useTemporalReady();
+  const [query, setQuery] = useState('');
+  const [zhSearchTick, setZhSearchTick] = useState(0);
+  const zhRequestedRef = useRef(false);
+
+  const locMeta = useMemo(
+    () => getLocalizedEditionMetadata(edition, locale),
+    [edition, locale, zhVersion],
+  );
+
+  // Lazily load Chinese localization bundles if user types non-ASCII query while in English locale
+  useEffect(() => {
+    if (locale !== 'en' || zhRequestedRef.current) return;
+    if (!/[^\u0000-\u007f]/.test(query)) return;
+    zhRequestedRef.current = true;
+    let active = true;
+    void ensureAllZhLoaded().then((loaded) => {
+      if (active && loaded) {
+        setZhSearchTick((v) => v + 1);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [locale, query]);
+
+  const filterCounts = useMemo<Record<ScrubberFilter, number>>(() => {
+    let mountain = 0;
+    let hilly = 0;
+    let flat = 0;
+    let tt = 0;
+    for (const s of edition.stages) {
+      if (s.type === 'mountain') mountain++;
+      else if (s.type === 'hilly') hilly++;
+      else if (s.type === 'flat') flat++;
+      else if (s.type === 'itt' || s.type === 'ttt') tt++;
+    }
+    return {
+      all: edition.stages.length,
+      mountain,
+      hilly,
+      flat,
+      tt,
+      watchlist: watchlist.size,
+    };
+  }, [edition.stages, watchlist.size]);
+
+  const searchIndex = useMemo(
+    () => getStageSearchIndex(edition.year, edition.stages, locale),
+    [edition.year, edition.stages, locale, zhVersion, zhSearchTick],
+  );
+
+  const restDayByAfterStage = useMemo(() => {
+    const map = new Map<number, RestDay>();
+    for (const r of edition.restDays) {
+      map.set(r.afterStage, r);
+    }
+    return map;
+  }, [edition.restDays]);
 
   const filteredStages = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,22 +252,10 @@ export function ScheduleIndexModal({
       if (filter === 'watchlist' && !watchlist.has(s.number)) return false;
 
       if (!q) return true;
-      const zh = getLocalizedStage(edition.year, s, 'zh-CN');
-      const climbNamesEn = s.climbs.map((c) => c.name.toLowerCase()).join(' ');
-      const climbNamesZh = zh.climbs.map((c) => c.name.toLowerCase()).join(' ');
-      return (
-        s.startTown.toLowerCase().includes(q) ||
-        s.finishTown.toLowerCase().includes(q) ||
-        s.region.toLowerCase().includes(q) ||
-        climbNamesEn.includes(q) ||
-        zh.startTown.toLowerCase().includes(q) ||
-        zh.finishTown.toLowerCase().includes(q) ||
-        zh.region.toLowerCase().includes(q) ||
-        climbNamesZh.includes(q) ||
-        String(s.number) === q
-      );
+      const haystack = searchIndex.get(s.number) ?? '';
+      return haystack.includes(q);
     });
-  }, [edition.stages, edition.year, filter, watchlist, query]);
+  }, [edition.stages, filter, watchlist, query, searchIndex]);
 
   const totalKm = useMemo(
     () => filteredStages.reduce((acc, s) => acc + s.distanceKm, 0),
@@ -143,13 +268,18 @@ export function ScheduleIndexModal({
 
   const showRestDays = filter === 'all' && query.trim() === '';
 
+  const handleExportFullIcs = () => {
+    if (onExportFullIcs) {
+      onExportFullIcs();
+      return;
+    }
+    void import('../utils/icsExport').then(({ downloadFullTourIcs }) => {
+      downloadFullTourIcs(edition, locale);
+    });
+  };
+
   return (
-    <dialog
-      ref={dialogRef}
-      className="tdf-modal"
-      aria-labelledby="schedule-index-title"
-      {...({ closedby: 'any' } as Record<string, string>)}
-    >
+    <>
       {/* Modal Header */}
       <div className="shrink-0 border-b border-[var(--ink-hairline-strong)] bg-[var(--paper)] px-5 py-4 sm:px-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -191,7 +321,7 @@ export function ScheduleIndexModal({
 
             <button
               type="button"
-              onClick={() => downloadFullTourIcs(edition, locale)}
+              onClick={handleExportFullIcs}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--paper-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] cursor-pointer"
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -218,12 +348,13 @@ export function ScheduleIndexModal({
               const selected = filter === tabId;
               const label =
                 tabId === 'watchlist'
-                  ? t.scheduleModal.watchlistTabLabel(watchlist.size)
-                  : t.scheduleModal.tabs[tabId];
+                  ? t.scheduleModal.watchlistTabLabel(filterCounts.watchlist)
+                  : `${t.scheduleModal.tabs[tabId]} (${filterCounts[tabId]})`;
               return (
                 <button
                   key={tabId}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => onChangeFilter(tabId)}
                   className={`rounded-full px-3 py-1 font-mono-telemetry text-[11px] uppercase tracking-[0.08em] border transition-colors cursor-pointer ${
                     selected
@@ -309,7 +440,7 @@ export function ScheduleIndexModal({
                 locale,
               );
               const rawRestAfter = showRestDays
-                ? edition.restDays.find((r) => r.afterStage === stage.number)
+                ? restDayByAfterStage.get(stage.number)
                 : undefined;
               const restAfter = rawRestAfter
                 ? getLocalizedRestDay(edition.year, rawRestAfter, locale)
@@ -348,15 +479,18 @@ export function ScheduleIndexModal({
                     {/* Route, Date & Climbs */}
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`font-serif-editorial text-[var(--ink)] ${
+                        <button
+                          type="button"
+                          onClick={() => onFlyToStage(stage.number)}
+                          title={t.dossier.flyToStage(stage.number)}
+                          className={`text-left font-serif-editorial text-[var(--ink)] hover:text-[var(--jaune-ink)] hover:underline decoration-[var(--jaune)] decoration-2 underline-offset-4 transition-colors cursor-pointer ${
                             locale === 'zh-CN'
                               ? 'text-lg sm:text-[1.2rem] leading-[1.25]'
                               : 'text-xl sm:text-[1.35rem] leading-tight'
                           }`}
                         >
                           {locStage.startTown} → {locStage.finishTown}
-                        </span>
+                        </button>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-telemetry text-[10px] uppercase tracking-wider ${accent.badgeBg} ${accent.badgeText}`}
                         >
@@ -455,6 +589,7 @@ export function ScheduleIndexModal({
           </div>
         )}
       </div>
-    </dialog>
+    </>
   );
 }
+

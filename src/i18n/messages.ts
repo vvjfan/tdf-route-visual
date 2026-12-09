@@ -10,6 +10,18 @@ export interface Messages {
     pinStart: (altM: number) => string;
     pinFinish: (altM: number) => string;
     pinSummit: (altM: number) => string;
+    mapLoadingTerrain: string;
+    mapUpdatingTiles: string;
+    mapSwitchingEdition: (year: number) => string;
+    mapFallbackMode: string;
+    filterActiveBanner: (label: string, count: number) => string;
+    clearFilter: string;
+    toastExportedIcs: (label: string) => string;
+    toastExportedGpx: (n: number) => string;
+    toastWatchAdded: (n: number) => string;
+    toastWatchRemoved: (n: number) => string;
+    toastCameraReset: string;
+    mapHoverHint: string;
   };
   topBar: {
     brandAriaLabel: (year: number) => string;
@@ -22,11 +34,18 @@ export interface Messages {
     dualTimeCestOnly: string;
     watchlistAria: (count: number) => string;
     watchlistTitle: string;
+    watchlistLabel: string;
     exportIcsAria: string;
     exportIcsTitle: string;
     scheduleIndex: string;
     scheduleIndexShort: string;
     scheduleIndexTitle: string;
+    moreMenuAria: string;
+    moreMenuLabel: string;
+    dualTimeToggleLabel: (localAbbr: string) => string;
+    exportFullCalendarLabel: string;
+    shortcutsLabel: string;
+    geoHoverHint: string;
   };
   preloader: {
     brandHeader: (editionLabel: string) => string;
@@ -70,6 +89,18 @@ export interface Messages {
     nextStage: string;
     nextStageTitle: string;
     returnOverview: string;
+    hideOverview: string;
+    showOverview: string;
+    legendRoute: string;
+    legendActive: string;
+    legendTransfer: string;
+    metricGainTooltip: string;
+    metricCeilingTooltip: string;
+    exportMenuLabel: string;
+    exportGpxOption: string;
+    exportIcsOption: string;
+    progressLabel: (n: number, total: number) => string;
+    clickMapHint: string;
   };
   camera: {
     controlsAria: string;
@@ -87,6 +118,11 @@ export interface Messages {
     resetAria: string;
     resetTitle: string;
     resetLabel: string;
+    mode2dLabel: string;
+    mode3dLabel: string;
+    viewModeGroupAria: string;
+    compassAria: (deg: number) => string;
+    compassTitle: string;
   };
   scrubber: {
     navAria: string;
@@ -100,6 +136,10 @@ export interface Messages {
     stageAria: (n: number, start: string, finish: string, gain: number) => string;
     restDayTitle: (idx: number, dateLabel: string) => string;
     restDayShort: (idx: number) => string;
+    elevationAxisHint: string;
+    summitMarkerLegend: string;
+    keyColPrefix: string;
+    clearFilterAria: string;
   };
   scheduleModal: {
     eyebrow: (year: number, editionLabel: string) => string;
@@ -152,6 +192,13 @@ export interface Messages {
     tacticalOutlook: string;
     flyToStage: (n: number) => string;
     escToClose: string;
+    exportDisclosureTitle: string;
+    exportDisclosureSubtitle: string;
+    exportExpandCta: string;
+    exportCollapseCta: string;
+    climbActionSlice: string;
+    climbActionInspect: string;
+    climbHint: string;
   };
   chart: {
     kmLabel: string;
@@ -205,6 +252,14 @@ export interface Messages {
     descKeyCols: (colsText: string) => string;
     descFlatTerrain: string;
   };
+  shortcuts: {
+    title: string;
+    closeAria: string;
+    keyboardHeading: string;
+    mapHeading: string;
+    keyboardItems: { keys: string; label: string }[];
+    mapItems: { keys: string; label: string }[];
+  };
 }
 
 export const MESSAGES: Record<Locale, Messages> = {
@@ -219,6 +274,19 @@ export const MESSAGES: Record<Locale, Messages> = {
       pinStart: (altM) => `START · ${altM}m`,
       pinFinish: (altM) => `FINISH · ${altM}m`,
       pinSummit: (altM) => `SUMMIT · ${altM}m`,
+      mapLoadingTerrain: 'Loading 3D Alpine terrain…',
+      mapUpdatingTiles: 'Updating terrain tiles…',
+      mapSwitchingEdition: (year) => `Loading Tour ${year} route…`,
+      mapFallbackMode: '2D Map Mode (WebGL 3D unavailable)',
+      filterActiveBanner: (label, count) =>
+        `Filter: ${label} (${count} stage${count === 1 ? '' : 's'})`,
+      clearFilter: 'Clear',
+      toastExportedIcs: (label) => `Calendar exported: ${label}`,
+      toastExportedGpx: (n) => `Exported Stage ${String(n).padStart(2, '0')} GPX route`,
+      toastWatchAdded: (n) => `Stage ${String(n).padStart(2, '0')} added to Watchlist`,
+      toastWatchRemoved: (n) => `Stage ${String(n).padStart(2, '0')} removed from Watchlist`,
+      toastCameraReset: 'Camera reset to stage view',
+      mapHoverHint: 'Click stage line on map to inspect',
     },
     topBar: {
       brandAriaLabel: (year) => `Tour de France ${year} Overview`,
@@ -231,11 +299,18 @@ export const MESSAGES: Record<Locale, Messages> = {
       dualTimeCestOnly: 'CEST Only',
       watchlistAria: (count) => `Open Watchlist (${count} starred stages)`,
       watchlistTitle: 'Open starred Watchlist stages',
+      watchlistLabel: 'Watchlist',
       exportIcsAria: 'Export full 21-stage Tour de France schedule (.ics)',
       exportIcsTitle: 'Download full 21-stage calendar (.ics)',
       scheduleIndex: 'Schedule Index',
       scheduleIndexShort: 'Schedule',
       scheduleIndexTitle: 'Open Full 21-Stage Schedule Index (Key I)',
+      moreMenuAria: 'Display options and tools',
+      moreMenuLabel: 'Options',
+      dualTimeToggleLabel: (localAbbr) => `Show local time (${localAbbr})`,
+      exportFullCalendarLabel: 'Export Full 21-Stage Calendar (.ics)',
+      shortcutsLabel: 'Keyboard Shortcuts',
+      geoHoverHint: 'Move pointer over map for coordinates & terrain elevation',
     },
     preloader: {
       brandHeader: (editionLabel) => `Tour de France · ${editionLabel}`,
@@ -255,7 +330,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       fullTimetable: 'Full Timetable',
       gestureHint: 'Drag to pan · Right-drag to orbit 3D · Scroll to zoom',
       stageTelemetryAria: (n) => `Stage ${n} Telemetry`,
-      stageCounter: (n) => `ÉTAPE ${String(n).padStart(2, '0')} / 21`,
+      stageCounter: (n) => `STAGE ${String(n).padStart(2, '0')} / 21`,
       summitBadge: 'Summit',
       removeWatchAria: 'Remove stage from Watchlist',
       addWatchAria: 'Add stage to Watchlist',
@@ -267,7 +342,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       sparklineAria: 'Inspect full 2D elevation profile in Stage Dossier',
       categorizedCols: (count) => `${count} Categorized Col${count > 1 ? 's' : ''}`,
       flatProfile: 'Flat Sprinter Profile',
-      profileLink: 'Profile ↗',
+      profileLink: 'Inspect 2D Profile ↗',
       stageDossier: 'Stage Dossier',
       stageDossierTitle: 'Open Stage Dossier (Key D)',
       gpxAria: (n) => `Download Stage ${n} GPX route for bike computer`,
@@ -279,6 +354,18 @@ export const MESSAGES: Record<Locale, Messages> = {
       nextStage: 'Next stage',
       nextStageTitle: 'Next stage (→)',
       returnOverview: 'Return to Overview',
+      hideOverview: 'Collapse',
+      showOverview: 'Tour Overview',
+      legendRoute: 'Stage Route',
+      legendActive: 'Active Stage',
+      legendTransfer: 'Transfer',
+      metricGainTooltip: 'Cumulative vertical elevation gain (D+) across the stage',
+      metricCeilingTooltip: 'Highest elevation point along the stage route',
+      exportMenuLabel: 'Export',
+      exportGpxOption: 'GPX Route (.gpx)',
+      exportIcsOption: 'Calendar Event (.ics)',
+      progressLabel: (n, total) => `Stage ${n} of ${total}`,
+      clickMapHint: 'Drag to pan · Right-drag to tilt · Click any route',
     },
     camera: {
       controlsAria: '3D Map Camera Controls',
@@ -291,11 +378,16 @@ export const MESSAGES: Record<Locale, Messages> = {
       rotateTitle: 'Orbit 3D Bearing +45°',
       switchTo3dAria: 'Switch to 3D alpine perspective',
       switchTo2dAria: 'Switch to 2D top-down view',
-      switchTo3dTitle: 'Switch to 3D Alpine Tilt',
-      switchTo2dTitle: 'Top-Down Cartographic View',
+      switchTo3dTitle: 'Switch to 3D Alpine Tilt (Key 3)',
+      switchTo2dTitle: 'Top-Down Cartographic View (Key 2)',
       resetAria: 'Reset camera to curated stage view (Key R)',
       resetTitle: 'Reset View (Key R)',
       resetLabel: 'Reset',
+      mode2dLabel: '2D',
+      mode3dLabel: '3D',
+      viewModeGroupAria: 'Map perspective mode',
+      compassAria: (deg) => `Compass bearing ${Math.round(deg)}°. Click to reset North.`,
+      compassTitle: 'Reset North (0°)',
     },
     scrubber: {
       navAria: '21-Stage Elevation Scrubber',
@@ -317,6 +409,10 @@ export const MESSAGES: Record<Locale, Messages> = {
         `Stage ${n}: ${start} to ${finish}, ${gain}m gain`,
       restDayTitle: (idx, dateLabel) => `Rest Day ${idx} · ${dateLabel}`,
       restDayShort: (idx) => `R${idx}`,
+      elevationAxisHint: 'Bar height = Climbing Gain',
+      summitMarkerLegend: '▲ Summit Finish',
+      keyColPrefix: 'Key Col',
+      clearFilterAria: 'Clear active stage filter',
     },
     scheduleModal: {
       eyebrow: (year, editionLabel) => `Tour de France ${year} · ${editionLabel}`,
@@ -349,7 +445,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       restDayBadge: 'Rest Day',
     },
     dossier: {
-      headerTitle: (n) => `Dossier · Étape ${String(n).padStart(2, '0')} / 21`,
+      headerTitle: (n) => `Dossier · Stage ${String(n).padStart(2, '0')} / 21`,
       prevAria: 'Previous stage dossier',
       nextAria: 'Next stage dossier',
       removeWatchAria: 'Remove from Watchlist',
@@ -378,6 +474,13 @@ export const MESSAGES: Record<Locale, Messages> = {
       tacticalOutlook: 'Tactical Outlook',
       flyToStage: (n) => `Fly Camera to Stage ${String(n).padStart(2, '0')}`,
       escToClose: 'Esc to close',
+      exportDisclosureTitle: 'Route Slice & Device Export',
+      exportDisclosureSubtitle: 'Garmin · Wahoo · Karoo · Rouvy · Tacx (.gpx / .tcx / .geojson)',
+      exportExpandCta: 'Configure',
+      exportCollapseCta: 'Hide',
+      climbActionSlice: 'Slice',
+      climbActionInspect: 'Inspect',
+      climbHint: 'Click a climb to inspect on profile, or Slice to highlight & export',
     },
     chart: {
       kmLabel: 'KM',
@@ -428,6 +531,28 @@ export const MESSAGES: Record<Locale, Messages> = {
       descKeyCols: (colsText) => `Key Cols: ${colsText}`,
       descFlatTerrain: 'Flat / Sprinter Terrain',
     },
+    shortcuts: {
+      title: 'Keyboard & Map Controls',
+      closeAria: 'Close keyboard shortcuts',
+      keyboardHeading: 'Keyboard Shortcuts',
+      mapHeading: '3D Map Navigation',
+      keyboardItems: [
+        { keys: '← / →', label: 'Previous / Next stage' },
+        { keys: '0', label: 'Return to Tour overview' },
+        { keys: 'I', label: 'Open Schedule Index' },
+        { keys: 'D', label: 'Open Stage Dossier' },
+        { keys: '2 / 3', label: 'Switch 2D top-down / 3D alpine tilt' },
+        { keys: 'R', label: 'Reset camera to curated stage view' },
+        { keys: '?', label: 'Open this shortcuts cheatsheet' },
+        { keys: 'Esc', label: 'Close active menu, drawer, or modal' },
+      ],
+      mapItems: [
+        { keys: 'Drag', label: 'Pan across the topographic map' },
+        { keys: 'Right-drag / Ctrl+drag', label: 'Orbit bearing and 3D pitch' },
+        { keys: 'Scroll / Pinch', label: 'Zoom into valleys and cols' },
+        { keys: 'Click route', label: 'Jump directly to that stage' },
+      ],
+    },
   },
 
   'zh-CN': {
@@ -441,6 +566,18 @@ export const MESSAGES: Record<Locale, Messages> = {
       pinStart: (altM) => `起点 · ${altM}m`,
       pinFinish: (altM) => `终点 · ${altM}m`,
       pinSummit: (altM) => `山顶终点 · ${altM}m`,
+      mapLoadingTerrain: '正在加载三维山地地形…',
+      mapUpdatingTiles: '正在更新地形瓦片…',
+      mapSwitchingEdition: (year) => `正在加载 ${year} 环法路线…`,
+      mapFallbackMode: '二维地图模式（当前环境不支持 WebGL 3D）',
+      filterActiveBanner: (label, count) => `筛选：${label}（${count} 个赛段）`,
+      clearFilter: '清除筛选',
+      toastExportedIcs: (label) => `已导出日历：${label}`,
+      toastExportedGpx: (n) => `已导出第 ${String(n).padStart(2, '0')} 赛段 GPX 路线`,
+      toastWatchAdded: (n) => `已将第 ${String(n).padStart(2, '0')} 赛段加入关注`,
+      toastWatchRemoved: (n) => `已将第 ${String(n).padStart(2, '0')} 赛段移出关注`,
+      toastCameraReset: '视角已重置至当前赛段',
+      mapHoverHint: '点击地图路线即可查看该赛段',
     },
     topBar: {
       brandAriaLabel: (year) => `返回 ${year} 环法自行车赛总览`,
@@ -451,13 +588,20 @@ export const MESSAGES: Record<Locale, Messages> = {
       dualTimeTitle: '切换是否同时显示法国夏令时（CEST）与您的当地时间',
       dualTimeBoth: '法国 + 本地',
       dualTimeCestOnly: '仅法国时间',
-      watchlistAria: (count) => `打开收藏夹（已收藏 ${count} 个赛段）`,
-      watchlistTitle: '查看已收藏的赛段',
+      watchlistAria: (count) => `打开关注列表（已关注 ${count} 个赛段）`,
+      watchlistTitle: '查看已关注的赛段',
+      watchlistLabel: '关注',
       exportIcsAria: '导出全部 21 个赛段日历文件（.ics）',
       exportIcsTitle: '下载全部 21 个赛段日历（.ics）',
       scheduleIndex: '赛程总览',
       scheduleIndexShort: '赛程',
       scheduleIndexTitle: '打开 21 赛段完整赛程表（快捷键 I）',
+      moreMenuAria: '显示选项与更多工具',
+      moreMenuLabel: '选项',
+      dualTimeToggleLabel: (localAbbr) => `显示当地时间（${localAbbr}）`,
+      exportFullCalendarLabel: '导出完整 21 赛段日历 (.ics)',
+      shortcutsLabel: '快捷键指南',
+      geoHoverHint: '在地图上移动指针可查看实时经纬度与海拔',
     },
     preloader: {
       brandHeader: (editionLabel) => `环法自行车赛 · ${editionLabel}`,
@@ -479,17 +623,17 @@ export const MESSAGES: Record<Locale, Messages> = {
       stageTelemetryAria: (n) => `第 ${n} 赛段遥测卡`,
       stageCounter: (n) => `第 ${String(n).padStart(2, '0')} / 21 赛段`,
       summitBadge: '山顶终点',
-      removeWatchAria: '从收藏夹移除该赛段',
-      addWatchAria: '将该赛段加入收藏夹',
-      removeWatchTitle: '取消收藏',
-      addWatchTitle: '收藏该赛段',
+      removeWatchAria: '取消关注该赛段',
+      addWatchAria: '关注该赛段',
+      removeWatchTitle: '取消关注',
+      addWatchTitle: '关注该赛段',
       metricDistance: '里程',
       metricGain: '累计爬升',
       metricCeiling: '最高海拔',
       sparklineAria: '在赛段档案中查看完整二维海拔剖面图',
       categorizedCols: (count) => `${count} 个评级爬坡点`,
       flatProfile: '平路冲刺赛段剖面',
-      profileLink: '海拔剖面 ↗',
+      profileLink: '查看二维剖面 ↗',
       stageDossier: '赛段档案',
       stageDossierTitle: '打开赛段档案详情（快捷键 D）',
       gpxAria: (n) => `下载第 ${n} 赛段 GPX 骑行路线文件`,
@@ -501,6 +645,18 @@ export const MESSAGES: Record<Locale, Messages> = {
       nextStage: '下一赛段',
       nextStageTitle: '下一赛段（→）',
       returnOverview: '返回全景总览',
+      hideOverview: '收起',
+      showOverview: '赛事总览',
+      legendRoute: '赛段路线',
+      legendActive: '当前赛段',
+      legendTransfer: '转场路线',
+      metricGainTooltip: '全赛段累计爬升总高度（D+）',
+      metricCeilingTooltip: '本赛段路线最高海拔点',
+      exportMenuLabel: '导出',
+      exportGpxOption: 'GPX 骑行路线 (.gpx)',
+      exportIcsOption: '赛段日历 (.ics)',
+      progressLabel: (n, total) => `第 ${n} / ${total} 赛段`,
+      clickMapHint: '拖动平移 · 右键旋转 3D · 点击任意赛段路线',
     },
     camera: {
       controlsAria: '三维地图视角控制',
@@ -513,11 +669,16 @@ export const MESSAGES: Record<Locale, Messages> = {
       rotateTitle: '三维视角顺时针旋转 +45°',
       switchTo3dAria: '切换为 3D 阿尔卑斯俯仰视角',
       switchTo2dAria: '切换为 2D 垂直俯视视角',
-      switchTo3dTitle: '切换至 3D 山地透视视角',
-      switchTo2dTitle: '2D 垂直地形俯视图',
+      switchTo3dTitle: '切换至 3D 山地透视视角（快捷键 3）',
+      switchTo2dTitle: '2D 垂直地形俯视图（快捷键 2）',
       resetAria: '重置相机至当前赛段预设视角（快捷键 R）',
       resetTitle: '重置视角（快捷键 R）',
       resetLabel: '重置',
+      mode2dLabel: '2D',
+      mode3dLabel: '3D',
+      viewModeGroupAria: '地图视角模式',
+      compassAria: (deg) => `当前方位角 ${Math.round(deg)}°，点击恢复正北朝向`,
+      compassTitle: '恢复正北朝向 (0°)',
     },
     scrubber: {
       navAria: '21 赛段海拔快速滑块',
@@ -529,9 +690,9 @@ export const MESSAGES: Record<Locale, Messages> = {
         { id: 'hilly', label: '丘陵', shortLabel: '丘陵' },
         { id: 'flat', label: '平路', shortLabel: '平路' },
         { id: 'tt', label: '计时赛', shortLabel: '计时' },
-        { id: 'watchlist', label: '★ 收藏', shortLabel: '★' },
+        { id: 'watchlist', label: '★ 关注', shortLabel: '★' },
       ],
-      watchlistDesktopLabel: (count) => `★ 收藏 (${count})`,
+      watchlistDesktopLabel: (count) => `★ 关注 (${count})`,
       watchlistMobileLabel: (count) => `★ (${count})`,
       dragHint: '拖动或点击地平线 · 00–21',
       overviewAria: '00 总览',
@@ -539,6 +700,10 @@ export const MESSAGES: Record<Locale, Messages> = {
         `第 ${n} 赛段：${start} 至 ${finish}，累计爬升 ${gain} 米`,
       restDayTitle: (idx, dateLabel) => `第 ${idx} 休息日 · ${dateLabel}`,
       restDayShort: (idx) => `休${idx}`,
+      elevationAxisHint: '柱高 = 累计爬升',
+      summitMarkerLegend: '▲ 山顶终点',
+      keyColPrefix: '核心爬坡',
+      clearFilterAria: '清除当前赛段筛选',
     },
     scheduleModal: {
       eyebrow: (year, editionLabel) => `${year} 环法自行车赛 · ${editionLabel}`,
@@ -552,18 +717,18 @@ export const MESSAGES: Record<Locale, Messages> = {
         hilly: '丘陵赛段',
         flat: '平路赛段',
         tt: '计时赛',
-        watchlist: '★ 我的收藏',
+        watchlist: '★ 我的关注',
       },
-      watchlistTabLabel: (count) => `★ 我的收藏 (${count})`,
+      watchlistTabLabel: (count) => `★ 我的关注 (${count})`,
       searchPlaceholder: '搜索城市、山口或赛段号...',
       searchAria: '按城市、山口或赛段号筛选赛段',
       stagesUnit: '个赛段',
       gainLabel: (gainStr) => `爬升 ${gainStr} m`,
       emptyTitle: '没有符合当前筛选条件的赛段。',
-      emptyWatchlistHint: '在地图卡片、赛段档案或赛程表中点击星标，即可建立个人观赛收藏夹。',
+      emptyWatchlistHint: '在地图卡片、赛段档案或赛程表中点击星标，即可建立个人观赛关注列表。',
       emptyFilterHint: '请清空搜索关键词或切换回“全部赛段”。',
       resetFilters: '重置筛选',
-      toggleWatchAria: (n) => `切换第 ${n} 赛段的收藏状态`,
+      toggleWatchAria: (n) => `切换第 ${n} 赛段的关注状态`,
       summitBadge: '山顶终点',
       flyAction: '飞览',
       dossierAction: '档案',
@@ -573,8 +738,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       headerTitle: (n) => `赛段档案 · 第 ${String(n).padStart(2, '0')} / 21 赛段`,
       prevAria: '查看上一赛段档案',
       nextAria: '查看下一赛段档案',
-      removeWatchAria: '取消收藏该赛段',
-      addWatchAria: '收藏该赛段',
+      removeWatchAria: '取消关注该赛段',
+      addWatchAria: '关注该赛段',
       closeAria: '关闭赛段档案',
       summitFinish: '山顶终点',
       raceScheduleSuffix: '比赛时间',
@@ -598,6 +763,13 @@ export const MESSAGES: Record<Locale, Messages> = {
       tacticalOutlook: '战术前瞻',
       flyToStage: (n) => `视角飞览至第 ${String(n).padStart(2, '0')} 赛段`,
       escToClose: '按 Esc 关闭',
+      exportDisclosureTitle: '路线分段截取与码表导出',
+      exportDisclosureSubtitle: '支持 Garmin · Wahoo · Karoo · Rouvy · Tacx（.gpx / .tcx / .geojson）',
+      exportExpandCta: '展开配置',
+      exportCollapseCta: '收起',
+      climbActionSlice: '截取',
+      climbActionInspect: '定位',
+      climbHint: '点击爬坡行可在剖面图定位，点击“截取”可在地图高亮并导出',
     },
     chart: {
       kmLabel: '里程',
@@ -645,6 +817,28 @@ export const MESSAGES: Record<Locale, Messages> = {
       descMetrics: (km, gain) => `里程：${km} km | 累计爬升：${gain} m`,
       descKeyCols: (colsText) => `核心爬坡：${colsText}`,
       descFlatTerrain: '平路 / 冲刺赛段',
+    },
+    shortcuts: {
+      title: '快捷键与地图操控指南',
+      closeAria: '关闭快捷键指南',
+      keyboardHeading: '键盘快捷键',
+      mapHeading: '三维地图操控',
+      keyboardItems: [
+        { keys: '← / →', label: '切换上一 / 下一赛段' },
+        { keys: '0', label: '返回赛事全景总览' },
+        { keys: 'I', label: '打开 21 赛段完整赛程表' },
+        { keys: 'D', label: '打开当前赛段档案抽屉' },
+        { keys: '2 / 3', label: '切换 2D 垂直俯视 / 3D 山地透视' },
+        { keys: 'R', label: '重置视角至当前赛段预设角度' },
+        { keys: '?', label: '打开快捷键与操控指南' },
+        { keys: 'Esc', label: '关闭当前弹窗、抽屉或菜单' },
+      ],
+      mapItems: [
+        { keys: '左键拖动', label: '平移三维地形地图' },
+        { keys: '右键 / Ctrl+拖动', label: '旋转方位角与三维俯仰角' },
+        { keys: '滚轮 / 双指缩放', label: '缩放地形与山地山口' },
+        { keys: '点击路线', label: '直接选中并飞览对应赛段' },
+      ],
     },
   },
 };

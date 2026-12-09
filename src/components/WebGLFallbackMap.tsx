@@ -1,10 +1,18 @@
-import type { FallbackMapBounds, Stage, TourEdition } from '../data/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getStageTypeAccent,
+  type FallbackMapBounds,
+  type Stage,
+  type TourEdition,
+} from '../data/types';
 import { useI18n } from '../i18n/I18nContext';
+import { getLocalizedStage } from '../i18n/localization';
 
-interface WebGLFallbackMapProps {
+export interface WebGLFallbackMapProps {
   edition: TourEdition;
   activeStage: number;
   matchingStages: Set<number> | null;
+  showStatusBadge?: boolean;
   onSelectStage: (stage: number) => void;
 }
 
@@ -59,16 +67,151 @@ export function WebGLFallbackMap({
   edition,
   activeStage,
   matchingStages,
+  showStatusBadge = false,
   onSelectStage,
 }: WebGLFallbackMapProps) {
-  const { t } = useI18n();
+  const { locale, t, zhVersion } = useI18n();
   const bounds = edition.fallbackBounds;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRectRef = useRef<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const [hovered, setHovered] = useState<{
+    stage: Stage;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const refreshRect = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      containerRectRef.current = {
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+      };
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    refreshRect();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => refreshRect());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [refreshRect]);
+
+  const coastlinePaths = useMemo(
+    () =>
+      COASTLINE_SEGMENTS_LONLAT.map((seg) =>
+        seg
+          .map((wp, i) => {
+            const [x, y] = projectToSvg(wp, bounds);
+            return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+          })
+          .join(' '),
+      ),
+    [bounds],
+  );
+
+  const stageGeoms = useMemo(
+    () =>
+      edition.stages.map((stage) => {
+        const d = stagePath(stage, bounds);
+        const [fx, fy] = projectToSvg(
+          stage.waypoints[stage.waypoints.length - 1],
+          bounds,
+        );
+        const accent = getStageTypeAccent(stage.type);
+        return { stage, d, fx, fy, color: accent.dotColor };
+      }),
+    [edition.stages, bounds],
+  );
+
+  const activeGeom = useMemo(
+    () => stageGeoms.find((g) => g.stage.number === activeStage) ?? null,
+    [stageGeoms, activeStage],
+  );
+
+  const hoveredLoc = useMemo(
+    () => (hovered ? getLocalizedStage(edition.year, hovered.stage, locale) : null),
+    [edition.year, hovered, locale, zhVersion],
+  );
+
+  const rectW = containerRectRef.current?.width ?? 1000;
+  const rectH = containerRectRef.current?.height ?? 720;
+  const tooltipLeft = hovered
+    ? Math.max(150, Math.min(rectW - 150, hovered.x))
+    : 0;
+  const tooltipTop = hovered
+    ? Math.max(118, Math.min(rectH - 130, hovered.y - 16))
+    : 0;
 
   return (
     <div
+      ref={containerRef}
+      onMouseEnter={refreshRect}
       className="relative w-full h-full flex items-center justify-center bg-[var(--paper)] overflow-hidden select-none"
       aria-label={t.fallbackMap.ariaLabel(edition.year)}
     >
+      {/* Optional standalone fallback mode status badge (disabled when App renders MapStatusPill) */}
+      {showStatusBadge && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-[68px] sm:top-20 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 rounded-full border border-[var(--ink-hairline-strong)] bg-[var(--glass-elevated)]/95 px-3 py-1 backdrop-blur-md shadow-sm whitespace-nowrap max-w-[calc(100vw-2rem)]"
+        >
+          <span
+            className="h-2 w-2 rounded-full bg-[var(--jaune)] border border-[var(--ink)] shrink-0"
+            aria-hidden="true"
+          />
+          <span className="font-mono-telemetry text-[10px] sm:text-[11px] font-medium text-[var(--ink)] truncate">
+            {t.app.mapFallbackMode}
+          </span>
+        </div>
+      )}
+
+      {/* Floating hover / keyboard focus tooltip */}
+      {hovered && hoveredLoc && (
+        <div
+          role="tooltip"
+          style={{
+            left: `${tooltipLeft}px`,
+            top: `${tooltipTop}px`,
+            transform: 'translate(-50%, -100%)',
+          }}
+          className="pointer-events-none absolute z-30 flex items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1.5 text-[11px] font-mono-telemetry text-[var(--paper-elevated)] shadow-lg whitespace-nowrap"
+        >
+          <span
+            className="h-2 w-2 rounded-full shrink-0 border border-white/30"
+            style={{ backgroundColor: getStageTypeAccent(hovered.stage.type).dotColor }}
+            aria-hidden="true"
+          />
+          <span className="text-[var(--jaune)] font-semibold">
+            {locale === 'zh-CN'
+              ? `第 ${String(hovered.stage.number).padStart(2, '0')} 赛段`
+              : `Stage ${String(hovered.stage.number).padStart(2, '0')}`}
+          </span>
+          <span className="text-white/50">·</span>
+          <span className="font-sans font-medium">
+            {hoveredLoc.startTown} → {hoveredLoc.finishTown}
+          </span>
+          <span className="text-white/50">·</span>
+          <span>{hovered.stage.distanceKm.toFixed(1)} km</span>
+          <span className="text-white/50">·</span>
+          <span>{t.scheduleModal.gainLabel(hovered.stage.elevationGainM.toLocaleString())}</span>
+        </div>
+      )}
+
       <svg
         viewBox="0 0 1000 880"
         className="w-full h-full max-w-[1100px] max-h-[82dvh] opacity-95"
@@ -98,72 +241,133 @@ export function WebGLFallbackMap({
           />
         ))}
 
-        {COASTLINE_SEGMENTS_LONLAT.map((seg, idx) => {
-          const d = seg
-            .map((wp, i) => {
-              const [x, y] = projectToSvg(wp, bounds);
-              return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ');
-          return (
-            <path
-              key={`coast-${idx}`}
-              d={d}
-              fill="none"
-              stroke="#111110"
-              strokeOpacity={0.28}
-              strokeWidth={1.6}
-            />
-          );
-        })}
+        {coastlinePaths.map((d, idx) => (
+          <path
+            key={`coast-${idx}`}
+            d={d}
+            fill="none"
+            stroke="#111110"
+            strokeOpacity={0.28}
+            strokeWidth={1.6}
+          />
+        ))}
 
-        {edition.stages.map((stage) => {
+        {stageGeoms.map(({ stage, d, fx, fy, color }) => {
           const isActive = stage.number === activeStage;
+          const isHovered = hovered?.stage.number === stage.number;
           const isMatch = !matchingStages || matchingStages.has(stage.number);
-          const d = stagePath(stage, bounds);
-          const [fx, fy] = projectToSvg(
-            stage.waypoints[stage.waypoints.length - 1],
-            bounds,
-          );
+          const locStage = getLocalizedStage(edition.year, stage, locale);
 
           return (
             <g
               key={stage.number}
-              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              aria-label={t.scrubber.stageAria(
+                stage.number,
+                locStage.startTown,
+                locStage.finishTown,
+                stage.elevationGainM,
+              )}
+              className="cursor-pointer focus:outline-none"
               onClick={() => onSelectStage(stage.number)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectStage(stage.number);
+                }
+              }}
+              onMouseEnter={(e) => {
+                refreshRect();
+                const r = containerRectRef.current;
+                if (!r) return;
+                setHovered({
+                  stage,
+                  x: e.clientX - r.left,
+                  y: e.clientY - r.top,
+                });
+              }}
+              onMouseMove={(e) => {
+                const r = containerRectRef.current;
+                if (!r) return;
+                setHovered({
+                  stage,
+                  x: e.clientX - r.left,
+                  y: e.clientY - r.top,
+                });
+              }}
+              onMouseLeave={() => {
+                setHovered((curr) => (curr?.stage.number === stage.number ? null : curr));
+              }}
+              onFocus={(e) => {
+                refreshRect();
+                const r = containerRectRef.current;
+                if (!r) return;
+                const elRect = e.currentTarget.getBoundingClientRect();
+                setHovered({
+                  stage,
+                  x: elRect.left + elRect.width / 2 - r.left,
+                  y: elRect.top - r.top,
+                });
+              }}
+              onBlur={() => {
+                setHovered((curr) => (curr?.stage.number === stage.number ? null : curr));
+              }}
             >
+              {/* Generous invisible hit stroke */}
               <path
                 d={d}
                 fill="none"
-                stroke="#111110"
-                strokeOpacity={isActive ? 1 : isMatch ? 0.45 : 0.1}
-                strokeWidth={isActive ? 5.5 : 2}
+                stroke="transparent"
+                strokeWidth={12}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              {isActive && (
-                <path
-                  d={d}
-                  fill="none"
-                  stroke="#FFD400"
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
+              <path
+                d={d}
+                fill="none"
+                stroke={isActive ? '#111110' : color}
+                strokeOpacity={isActive ? 1 : isHovered ? 0.95 : isMatch ? 0.62 : 0.14}
+                strokeWidth={isActive ? 6 : isHovered ? 4 : 2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
               <circle
                 cx={fx}
                 cy={fy}
-                r={isActive ? 6 : 3}
-                fill={isActive ? '#FFD400' : '#111110'}
+                r={isActive ? 6 : isHovered ? 4.5 : 3}
+                fill={isActive ? '#FFD400' : color}
                 stroke="#111110"
-                strokeWidth={isActive ? 1.5 : 0}
-                opacity={isMatch ? 1 : 0.25}
+                strokeWidth={isActive || isHovered ? 1.5 : 0.6}
+                opacity={isActive || isHovered || isMatch ? 1 : 0.25}
               />
             </g>
           );
         })}
+
+        {/* Active Stage Yellow Core Overlay rendered above all stage lines */}
+        {activeGeom && (
+          <g className="pointer-events-none" aria-hidden="true">
+            <path
+              d={activeGeom.d}
+              fill="none"
+              stroke="#FFD400"
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle
+              cx={activeGeom.fx}
+              cy={activeGeom.fy}
+              r={6}
+              fill="#FFD400"
+              stroke="#111110"
+              strokeWidth={1.5}
+            />
+          </g>
+        )}
       </svg>
     </div>
   );
 }
+

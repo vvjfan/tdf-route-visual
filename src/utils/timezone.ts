@@ -1,71 +1,7 @@
-import { useEffect, useState } from 'react';
 import type { Locale } from '../i18n/messages';
 
-interface TemporalPlainDateLike {
-  toString(): string;
-  since(other: TemporalPlainDateLike): { days: number };
-}
-
-interface TemporalZonedDateTimeLike {
-  withTimeZone(tz: string): TemporalZonedDateTimeLike;
-  toLocaleString(
-    locales?: string | string[],
-    options?: Intl.DateTimeFormatOptions,
-  ): string;
-  toPlainDate(): TemporalPlainDateLike;
-  epochMilliseconds: number;
-}
-
-interface TemporalNamespaceLike {
-  ZonedDateTime: {
-    from(
-      item: string,
-      options?: { disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' },
-    ): TemporalZonedDateTimeLike;
-  };
-}
-
-let temporalLoadPromise: Promise<void> | null = null;
-
-function getGlobalTemporal(): TemporalNamespaceLike | undefined {
-  return (globalThis as unknown as { Temporal?: TemporalNamespaceLike }).Temporal;
-}
-
-/**
- * Ensures `globalThis.Temporal` is available, conditionally loading `temporal-polyfill`
- * only on browsers without native Temporal support.
- */
-export async function ensureTemporal(): Promise<void> {
-  if (typeof getGlobalTemporal() !== 'undefined') return;
-  if (!temporalLoadPromise) {
-    temporalLoadPromise = import('temporal-polyfill').then((mod) => {
-      if (typeof getGlobalTemporal() === 'undefined') {
-        (globalThis as unknown as { Temporal: unknown }).Temporal = mod.Temporal;
-      }
-    });
-  }
-  await temporalLoadPromise;
-}
-
 export function useTemporalReady(): boolean {
-  const [ready, setReady] = useState(() => typeof getGlobalTemporal() !== 'undefined');
-
-  useEffect(() => {
-    if (ready) return;
-    let active = true;
-    ensureTemporal()
-      .then(() => {
-        if (active) setReady(true);
-      })
-      .catch(() => {
-        // Fallback formatter remains active if polyfill cannot load
-      });
-    return () => {
-      active = false;
-    };
-  }, [ready]);
-
-  return ready;
+  return true;
 }
 
 export interface FormattedStageTimes {
@@ -78,12 +14,96 @@ export interface FormattedStageTimes {
   raceDateLabel: string;
 }
 
+const RACE_TZ = 'Europe/Paris';
+
+type FormatterKind = 'time' | 'tzShort' | 'tzLongOffset' | 'ymd' | 'raceDate';
+
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+const parisOffsetCache = new Map<string, string>();
+const stageScheduleCache = new Map<string, FormattedStageTimes>();
+const userTzShortCache = new Map<string, string>();
+let cachedUserTimeZone: string | null = null;
+
+function getCachedFormatter(
+  intlLocale: string,
+  tz: string,
+  kind: FormatterKind,
+): Intl.DateTimeFormat {
+  const key = `${intlLocale}|${tz}|${kind}`;
+  let fmt = formatterCache.get(key);
+  if (fmt) return fmt;
+
+  switch (kind) {
+    case 'time':
+      fmt = new Intl.DateTimeFormat(intlLocale, {
+        timeZone: tz,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      break;
+    case 'tzShort':
+      fmt = new Intl.DateTimeFormat(intlLocale, {
+        timeZone: tz,
+        timeZoneName: 'short',
+      });
+      break;
+    case 'tzLongOffset':
+      fmt = new Intl.DateTimeFormat(intlLocale, {
+        timeZone: tz,
+        timeZoneName: 'longOffset',
+      });
+      break;
+    case 'ymd':
+      fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+      });
+      break;
+    case 'raceDate':
+      fmt = new Intl.DateTimeFormat(intlLocale, {
+        timeZone: tz,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+      break;
+  }
+
+  formatterCache.set(key, fmt);
+  return fmt;
+}
+
+function getParisOffset(dateIso: string): string {
+  const yearMonth = dateIso.slice(0, 7);
+  const cached = parisOffsetCache.get(yearMonth);
+  if (cached) return cached;
+
+  let offset = '+02:00';
+  try {
+    const probe = new Date(`${yearMonth}-15T12:00:00Z`);
+    if (!Number.isNaN(probe.getTime())) {
+      const parts = getCachedFormatter('en-US', RACE_TZ, 'tzLongOffset').formatToParts(probe);
+      const tzPart = parts.find((p) => p.type === 'timeZoneName')?.value;
+      if (tzPart) {
+        const match = /^GMT([+-]\d{2}:\d{2})$/.exec(tzPart);
+        if (match) {
+          offset = match[1];
+        } else if (tzPart === 'GMT') {
+          offset = '+00:00';
+        }
+      }
+    }
+  } catch {
+    offset = '+02:00';
+  }
+
+  parisOffsetCache.set(yearMonth, offset);
+  return offset;
+}
+
 function getTimeZoneAbbr(tz: string, date: Date, intlLocale: string): string {
   try {
-    const parts = new Intl.DateTimeFormat(intlLocale, {
-      timeZone: tz,
-      timeZoneName: 'short',
-    }).formatToParts(date);
+    const parts = getCachedFormatter(intlLocale, tz, 'tzShort').formatToParts(date);
     const tzPart = parts.find((p) => p.type === 'timeZoneName')?.value;
     return tzPart || tz;
   } catch {
@@ -91,12 +111,32 @@ function getTimeZoneAbbr(tz: string, date: Date, intlLocale: string): string {
   }
 }
 
+function parseYmdUtcMs(ymd: string): number {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return Number.NaN;
+  return Date.UTC(y, m - 1, d);
+}
+
 export function getUserTimeZone(): string {
+  if (cachedUserTimeZone) return cachedUserTimeZone;
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris';
+    cachedUserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || RACE_TZ;
   } catch {
-    return 'Europe/Paris';
+    cachedUserTimeZone = RACE_TZ;
   }
+  return cachedUserTimeZone;
+}
+
+export function getUserTimeZoneShort(locale: Locale = 'en'): string {
+  const localTz = getUserTimeZone();
+  const cacheKey = `${locale}|${localTz}`;
+  const cached = userTzShortCache.get(cacheKey);
+  if (cached) return cached;
+
+  const intlLocale = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
+  const abbr = getTimeZoneAbbr(localTz, new Date(), intlLocale);
+  userTzShortCache.set(cacheKey, abbr);
+  return abbr;
 }
 
 /**
@@ -109,90 +149,45 @@ export function formatStageScheduleTimes(
   finishCest: string,
   locale: Locale = 'en',
 ): FormattedStageTimes {
-  const raceTz = 'Europe/Paris';
   const localTz = getUserTimeZone();
-  const isSameTimezone = localTz === raceTz;
+  const cacheKey = `${dateIso}|${startCest}|${finishCest}|${locale}|${localTz}`;
+  const cached = stageScheduleCache.get(cacheKey);
+  if (cached) return cached;
+
+  const isSameTimezone = localTz === RACE_TZ;
   const cestRange = `${startCest} – ${finishCest} CEST`;
   const intlLocale = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
   const daySuffix = locale === 'zh-CN' ? '天' : 'd';
 
-  const TemporalApi = getGlobalTemporal();
+  const parisOffset = getParisOffset(dateIso);
+  const startTimeToken = startCest.length === 5 ? `${startCest}:00` : startCest;
+  const finishTimeToken = finishCest.length === 5 ? `${finishCest}:00` : finishCest;
+  const startUtc = new Date(`${dateIso}T${startTimeToken}${parisOffset}`);
+  const finishUtc = new Date(`${dateIso}T${finishTimeToken}${parisOffset}`);
 
-  if (TemporalApi) {
-    const startRace = TemporalApi.ZonedDateTime.from(
-      `${dateIso}T${startCest}[${raceTz}]`,
-      { disambiguation: 'compatible' },
-    );
-    const finishRace = TemporalApi.ZonedDateTime.from(
-      `${dateIso}T${finishCest}[${raceTz}]`,
-      { disambiguation: 'compatible' },
-    );
+  const timeFmt = getCachedFormatter(intlLocale, localTz, 'time');
+  const localTzAbbr = getTimeZoneAbbr(localTz, startUtc, intlLocale);
 
-    const startLocal = startRace.withTimeZone(localTz);
-    const finishLocal = finishRace.withTimeZone(localTz);
+  const rDay = getCachedFormatter('en-CA', RACE_TZ, 'ymd').format(startUtc);
+  const lDay = getCachedFormatter('en-CA', localTz, 'ymd').format(startUtc);
+  const rMs = parseYmdUtcMs(rDay);
+  const lMs = parseYmdUtcMs(lDay);
 
-    const fmtOpts: Intl.DateTimeFormatOptions = {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    };
-
-    const startStr = startLocal.toLocaleString(intlLocale, fmtOpts);
-    const finishStr = finishLocal.toLocaleString(intlLocale, fmtOpts);
-    const refDate = new Date(startRace.epochMilliseconds);
-    const localTzAbbr = getTimeZoneAbbr(localTz, refDate, intlLocale);
-
-    const dayDiff = startLocal.toPlainDate().since(startRace.toPlainDate()).days;
-    const dayOffsetLabel =
-      dayDiff > 0 ? `+${dayDiff}${daySuffix}` : dayDiff < 0 ? `${dayDiff}${daySuffix}` : null;
-
-    const raceDateLabel = new Intl.DateTimeFormat(intlLocale, {
-      timeZone: raceTz,
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    }).format(refDate);
-
-    return {
-      cestRange,
-      localRange: `${startStr} – ${finishStr} ${localTzAbbr}`,
-      localTzName: localTz,
-      localTzAbbr,
-      isSameTimezone,
-      dayOffsetLabel,
-      raceDateLabel,
-    };
+  let dayDiff = 0;
+  if (!Number.isNaN(rMs) && !Number.isNaN(lMs)) {
+    dayDiff = Math.round((lMs - rMs) / 86_400_000);
+  } else if (lDay > rDay) {
+    dayDiff = 1;
+  } else if (lDay < rDay) {
+    dayDiff = -1;
   }
 
-  // Synchronous fallback during first render tick while polyfill resolves
-  // July dates in France are always CEST (UTC+02:00)
-  const startUtc = new Date(`${dateIso}T${startCest}:00+02:00`);
-  const finishUtc = new Date(`${dateIso}T${finishCest}:00+02:00`);
+  const dayOffsetLabel =
+    dayDiff > 0 ? `+${dayDiff}${daySuffix}` : dayDiff < 0 ? `${dayDiff}${daySuffix}` : null;
 
-  const timeFmt = new Intl.DateTimeFormat(intlLocale, {
-    timeZone: localTz,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  const raceDateLabel = getCachedFormatter(intlLocale, RACE_TZ, 'raceDate').format(startUtc);
 
-  const localTzAbbr = getTimeZoneAbbr(localTz, startUtc, intlLocale);
-  const raceDayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: raceTz });
-  const localDayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: localTz });
-  const rDay = raceDayFmt.format(startUtc);
-  const lDay = localDayFmt.format(startUtc);
-  let dayOffsetLabel: string | null = null;
-  if (lDay > rDay) dayOffsetLabel = `+1${daySuffix}`;
-  else if (lDay < rDay) dayOffsetLabel = `-1${daySuffix}`;
-
-  const raceDateLabel = new Intl.DateTimeFormat(intlLocale, {
-    timeZone: raceTz,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(startUtc);
-
-  return {
+  const result: FormattedStageTimes = {
     cestRange,
     localRange: `${timeFmt.format(startUtc)} – ${timeFmt.format(finishUtc)} ${localTzAbbr}`,
     localTzName: localTz,
@@ -201,4 +196,7 @@ export function formatStageScheduleTimes(
     dayOffsetLabel,
     raceDateLabel,
   };
+
+  stageScheduleCache.set(cacheKey, result);
+  return result;
 }

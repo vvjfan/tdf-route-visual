@@ -22,14 +22,14 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'raster-dem',
         tiles: [demSource.sharedDemProtocolUrl],
         tileSize: 256,
-        maxzoom: 12,
+        maxzoom: 11,
         encoding: 'terrarium',
       },
       hillshadeSource: {
         type: 'raster-dem',
         tiles: [demSource.sharedDemProtocolUrl],
         tileSize: 256,
-        maxzoom: 12,
+        maxzoom: 11,
         encoding: 'terrarium',
       },
       contourSource: {
@@ -37,20 +37,19 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         tiles: [
           demSource.contourProtocolUrl({
             multiplier: 1,
-            overzoom: 1,
+            overzoom: 0,
             thresholds: {
-              6: [500, 2000],
               8: [250, 1000],
               10: [100, 500],
               12: [50, 250],
-              13: [25, 100],
             },
             elevationKey: 'ele',
             levelKey: 'level',
             contourLayer: 'contours',
           }),
         ],
-        maxzoom: 14,
+        minzoom: 8,
+        maxzoom: 12,
       },
     },
     terrain: {
@@ -143,6 +142,7 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'line',
         source: 'contourSource',
         'source-layer': 'contours',
+        minzoom: 9.5,
         filter: ['==', ['get', 'level'], 0],
         paint: {
           'line-color': 'rgba(17, 17, 16, 0.13)',
@@ -154,6 +154,7 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'line',
         source: 'contourSource',
         'source-layer': 'contours',
+        minzoom: 8,
         filter: ['>', ['get', 'level'], 0],
         paint: {
           'line-color': 'rgba(17, 17, 16, 0.30)',
