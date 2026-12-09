@@ -287,6 +287,11 @@ export function getStageTypeAccent(type: StageType): {
   }
 }
 
+const sparklineCache = new WeakMap<
+  ElevationPoint[],
+  Map<string, { linePath: string; areaPath: string }>
+>();
+
 export function buildSparklineSvgPath(
   points: ElevationPoint[],
   width: number,
@@ -294,22 +299,58 @@ export function buildSparklineSvgPath(
   maxRefAlt?: number,
 ): { linePath: string; areaPath: string } {
   if (points.length === 0) return { linePath: '', areaPath: '' };
-  const alts = points.map((p) => p.altitudeM);
-  const minAlt = Math.min(...alts, 0);
-  const maxAlt = Math.max(maxRefAlt ?? 0, ...alts, 320);
+
+  const cacheKey = `${width}:${height}:${maxRefAlt ?? ''}`;
+  let byDims = sparklineCache.get(points);
+  if (byDims) {
+    const cached = byDims.get(cacheKey);
+    if (cached) return cached;
+  }
+
+  let minAlt = 0;
+  let maxAlt = Math.max(maxRefAlt ?? 0, 320);
+  for (let i = 0; i < points.length; i++) {
+    const alt = points[i].altitudeM;
+    if (alt < minAlt) minAlt = alt;
+    if (alt > maxAlt) maxAlt = alt;
+  }
   const span = Math.max(200, maxAlt - minAlt);
 
-  const coords = points.map((p, idx) => {
-    const x = (idx / (points.length - 1)) * width;
-    const norm = (p.altitudeM - minAlt) / span;
+  const wStr = width.toFixed(1);
+  const hStr = height.toFixed(1);
+  const denom = Math.max(1, points.length - 1);
+  const parts: string[] = new Array(points.length);
+
+  for (let idx = 0; idx < points.length; idx++) {
+    const x = points.length === 1 ? 0 : (idx / denom) * width;
+    const norm = (points[idx].altitudeM - minAlt) / span;
     const y = height - 2 - norm * (height - 5);
-    return [x, y] as const;
-  });
+    parts[idx] = `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+  }
 
-  const linePath = coords
-    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
-    .join(' ');
-  const areaPath = `${linePath} L${width.toFixed(1)},${height.toFixed(1)} L0,${height.toFixed(1)} Z`;
+  const linePath = parts.join(' ');
+  const areaPath = `${linePath} L${wStr},${hStr} L0,${hStr} Z`;
+  const result = { linePath, areaPath };
 
-  return { linePath, areaPath };
+  if (!byDims) {
+    byDims = new Map();
+    sparklineCache.set(points, byDims);
+  }
+  byDims.set(cacheKey, result);
+  return result;
+}
+
+const stageMaxAltitudeCache = new WeakMap<Stage, number>();
+
+export function getStageMaxAltitudeM(stage: Stage): number {
+  const cached = stageMaxAltitudeCache.get(stage);
+  if (cached !== undefined) return cached;
+
+  let maxAlt = Math.max(stage.startAltitudeM, stage.finishAltitudeM);
+  for (let i = 0; i < stage.climbs.length; i++) {
+    const alt = stage.climbs[i].altitudeM;
+    if (alt > maxAlt) maxAlt = alt;
+  }
+  stageMaxAltitudeCache.set(stage, maxAlt);
+  return maxAlt;
 }

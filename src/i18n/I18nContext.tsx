@@ -4,12 +4,33 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { detectInitialTourYear } from '../data/editions';
+import type { TourYear } from '../data/types';
+import {
+  ensureZhLocaleLoaded,
+  getZhLoadedRevision,
+  subscribeZhLoaded,
+} from './localization';
 import { MESSAGES, type Locale, type Messages } from './messages';
 
 const LOCALE_STORAGE_KEY = 'tdf2026-locale';
+const ZH_FONTS_LINK_ID = 'tdf-zh-fonts';
+const ZH_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&display=swap';
+
+function ensureZhFontsInjected(): void {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById(ZH_FONTS_LINK_ID)) return;
+  const link = document.createElement('link');
+  link.id = ZH_FONTS_LINK_ID;
+  link.rel = 'stylesheet';
+  link.href = ZH_FONTS_HREF;
+  document.head.appendChild(link);
+}
 
 function parseLocaleToken(raw: string | null | undefined): Locale | null {
   if (!raw) return null;
@@ -57,16 +78,20 @@ function detectInitialLocale(): Locale {
   return 'en';
 }
 
-interface I18nContextValue {
+export interface I18nContextValue {
   locale: Locale;
   setLocale: (next: Locale) => void;
   t: Messages;
+  zhVersion: number;
+  ensureYearLocalized: (year: TourYear) => void;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(detectInitialLocale);
+  const [zhVersion, setZhVersion] = useState<number>(() => getZhLoadedRevision());
+  const activeYearRef = useRef<TourYear>(detectInitialTourYear());
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
@@ -77,19 +102,43 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const t = MESSAGES[locale];
+  useEffect(() => {
+    setZhVersion((prev) => Math.max(prev, getZhLoadedRevision()));
+    return subscribeZhLoaded(() => {
+      setZhVersion((v) => v + 1);
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    if (locale === 'zh-CN') {
+      ensureZhFontsInjected();
+      void ensureZhLocaleLoaded(activeYearRef.current);
+    }
   }, [locale]);
+
+  const ensureYearLocalized = useCallback(
+    (year: TourYear) => {
+      activeYearRef.current = year;
+      if (locale === 'zh-CN') {
+        ensureZhFontsInjected();
+        void ensureZhLocaleLoaded(year);
+      }
+    },
+    [locale],
+  );
+
+  const t = MESSAGES[locale];
 
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
       setLocale,
       t,
+      zhVersion,
+      ensureYearLocalized,
     }),
-    [locale, setLocale, t],
+    [locale, setLocale, t, zhVersion, ensureYearLocalized],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -11,6 +11,19 @@ export interface RouteTrackpoint {
   timeIso: string;
 }
 
+export interface StageSegmentPreview {
+  startKm: number;
+  endKm: number;
+  distanceKm: number;
+  elevationGainM: number;
+  elevationLossM: number;
+  minEleM: number;
+  maxEleM: number;
+  pointCount: number;
+  coordinates: [number, number][];
+  climbsInSegment: Climb[];
+}
+
 export interface StageSegmentData {
   startKm: number;
   endKm: number;
@@ -25,60 +38,359 @@ export interface StageSegmentData {
   climbsInSegment: Climb[];
 }
 
+interface StageGeometryIndex {
+  coords: [number, number][];
+  cumKm: Float64Array;
+  totalGeoKm: number;
+}
+
+interface SegmentCoreResult {
+  clampedStart: number;
+  clampedEnd: number;
+  startKm: number;
+  endKm: number;
+  distanceKm: number;
+  elevationGainM: number;
+  elevationLossM: number;
+  minEleM: number;
+  maxEleM: number;
+  pointCount: number;
+  coordinates: [number, number][];
+  densifiedKms: Float64Array;
+  smoothedEles: Float64Array;
+  climbsInSegment: Climb[];
+}
+
+const geometryIndexCache = new WeakMap<[number, number][], StageGeometryIndex>();
+
+function round1(val: number): number {
+  const r = Math.round(val * 10) / 10;
+  return r === 0 ? 0 : r;
+}
+
+function round3(val: number): number {
+  const r = Math.round(val * 1000) / 1000;
+  return r === 0 ? 0 : r;
+}
+
+function round5(val: number): number {
+  const r = Math.round(val * 100000) / 100000;
+  return r === 0 ? 0 : r;
+}
+
 function haversineKm(a: [number, number], b: [number, number]): number {
   const toRad = Math.PI / 180;
   const dLat = (b[1] - a[1]) * toRad;
   const dLon = (b[0] - a[0]) * toRad;
   const lat1 = a[1] * toRad;
   const lat2 = b[1] * toRad;
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLon = Math.sin(dLon / 2);
   const h =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    sinDLat * sinDLat +
+    Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon;
   return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function interpolateElevationAtKm(
-  profile: { km: number; altitudeM: number }[],
-  km: number,
-): number {
-  if (profile.length === 0) return 0;
-  if (km <= profile[0].km) return profile[0].altitudeM;
-  if (km >= profile[profile.length - 1].km) return profile[profile.length - 1].altitudeM;
+function getGeometryIndex(coords: [number, number][]): StageGeometryIndex {
+  const cached = geometryIndexCache.get(coords);
+  if (cached) return cached;
 
-  for (let i = 0; i < profile.length - 1; i++) {
-    const a = profile[i];
-    const b = profile[i + 1];
-    if (km >= a.km && km <= b.km) {
-      const span = Math.max(0.0001, b.km - a.km);
-      const t = (km - a.km) / span;
-      return a.altitudeM + (b.altitudeM - a.altitudeM) * t;
-    }
+  const n = coords.length;
+  const cumKm = new Float64Array(n);
+  for (let i = 1; i < n; i++) {
+    cumKm[i] = cumKm[i - 1] + haversineKm(coords[i - 1], coords[i]);
   }
-  return profile[profile.length - 1].altitudeM;
+  const totalGeoKm = n > 0 ? cumKm[n - 1] : 0;
+  const index: StageGeometryIndex = { coords, cumKm, totalGeoKm };
+  geometryIndexCache.set(coords, index);
+  return index;
 }
 
 function interpolateCoordAtKm(
-  coords: [number, number][],
-  kmVertices: number[],
+  index: StageGeometryIndex,
+  stageDistanceKm: number,
   targetKm: number,
 ): [number, number] {
-  if (targetKm <= kmVertices[0]) return coords[0];
-  const lastIdx = coords.length - 1;
-  if (targetKm >= kmVertices[lastIdx]) return coords[lastIdx];
+  const { coords, cumKm, totalGeoKm } = index;
+  const n = coords.length;
+  if (n === 0) return [0, 0];
+  if (n === 1 || targetKm <= 0) return coords[0];
 
-  for (let i = 0; i < lastIdx; i++) {
-    const k0 = kmVertices[i];
-    const k1 = kmVertices[i + 1];
-    if (targetKm >= k0 && targetKm <= k1) {
-      const span = Math.max(1e-6, k1 - k0);
-      const t = (targetKm - k0) / span;
-      return [
-        coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t,
-        coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t,
-      ];
+  const lastIdx = n - 1;
+  const useGeo = totalGeoKm > 0;
+  const kmScale = useGeo ? stageDistanceKm / totalGeoKm : stageDistanceKm / lastIdx;
+  const getKm = (idx: number): number => (useGeo ? cumKm[idx] * kmScale : idx * kmScale);
+
+  if (targetKm >= getKm(lastIdx)) return coords[lastIdx];
+
+  let lo = 0;
+  let hi = lastIdx - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (getKm(mid) <= targetKm) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
     }
   }
-  return coords[lastIdx];
+
+  const k0 = getKm(lo);
+  const k1 = getKm(lo + 1);
+  const span = Math.max(1e-6, k1 - k0);
+  const t = Math.max(0, Math.min(1, (targetKm - k0) / span));
+  return [
+    coords[lo][0] + (coords[lo + 1][0] - coords[lo][0]) * t,
+    coords[lo][1] + (coords[lo + 1][1] - coords[lo][1]) * t,
+  ];
+}
+
+function computeStageSegmentCore(
+  edition: TourEdition,
+  stage: Stage,
+  startKm: number,
+  endKm: number,
+): SegmentCoreResult {
+  const routed = edition.stageRoutes[String(stage.number)];
+  const rawCoords = routed && routed.length >= 2 ? routed : stage.waypoints;
+  const index = getGeometryIndex(rawCoords);
+
+  const clampedStart = Math.max(0, Math.min(stage.distanceKm - 0.5, startKm));
+  const clampedEnd = Math.max(
+    Math.min(stage.distanceKm, clampedStart + 0.5),
+    Math.min(stage.distanceKm, endKm),
+  );
+
+  const n = rawCoords.length;
+  if (n === 0) {
+    return {
+      clampedStart,
+      clampedEnd,
+      startKm: round1(clampedStart),
+      endKm: round1(clampedEnd),
+      distanceKm: round1(clampedEnd - clampedStart),
+      elevationGainM: 0,
+      elevationLossM: 0,
+      minEleM: 0,
+      maxEleM: 0,
+      pointCount: 0,
+      coordinates: [],
+      densifiedKms: new Float64Array(0),
+      smoothedEles: new Float64Array(0),
+      climbsInSegment: [],
+    };
+  }
+
+  const useGeo = index.totalGeoKm > 0;
+  const kmScale = useGeo
+    ? stage.distanceKm / index.totalGeoKm
+    : stage.distanceKm / Math.max(1, n - 1);
+  const getKm = (idx: number): number =>
+    useGeo ? index.cumKm[idx] * kmScale : idx * kmScale;
+
+  const startCoord = interpolateCoordAtKm(index, stage.distanceKm, clampedStart);
+  const endCoord = interpolateCoordAtKm(index, stage.distanceKm, clampedEnd);
+
+  const startThreshold = clampedStart + 0.01;
+  const endThreshold = clampedEnd - 0.01;
+
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (getKm(mid) <= startThreshold) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const firstInterior = lo;
+
+  lo = firstInterior;
+  hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (getKm(mid) < endThreshold) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const endInterior = Math.max(firstInterior, lo);
+
+  const interiorCount = endInterior - firstInterior;
+  const slicedLen = interiorCount + 2;
+  const slicedLons = new Float64Array(slicedLen);
+  const slicedLats = new Float64Array(slicedLen);
+  const slicedKms = new Float64Array(slicedLen);
+
+  slicedLons[0] = startCoord[0];
+  slicedLats[0] = startCoord[1];
+  slicedKms[0] = clampedStart;
+
+  for (let i = 0; i < interiorCount; i++) {
+    const vIdx = firstInterior + i;
+    const c = rawCoords[vIdx];
+    slicedLons[i + 1] = c[0];
+    slicedLats[i + 1] = c[1];
+    slicedKms[i + 1] = getKm(vIdx);
+  }
+
+  slicedLons[slicedLen - 1] = endCoord[0];
+  slicedLats[slicedLen - 1] = endCoord[1];
+  slicedKms[slicedLen - 1] = clampedEnd;
+
+  // Subdivide spans > 0.35 km so smart trainers & bike computers get smooth elevation steps
+  let totalPts = 1;
+  for (let i = 0; i < slicedLen - 1; i++) {
+    const spanKm = slicedKms[i + 1] - slicedKms[i];
+    totalPts += spanKm > 0.35 ? Math.ceil(spanKm / 0.3) : 1;
+  }
+
+  const densifiedLons = new Float64Array(totalPts);
+  const densifiedLats = new Float64Array(totalPts);
+  const densifiedKms = new Float64Array(totalPts);
+
+  densifiedLons[0] = slicedLons[0];
+  densifiedLats[0] = slicedLats[0];
+  densifiedKms[0] = slicedKms[0];
+
+  let writeIdx = 1;
+  for (let i = 0; i < slicedLen - 1; i++) {
+    const lonA = slicedLons[i];
+    const latA = slicedLats[i];
+    const kmA = slicedKms[i];
+    const lonB = slicedLons[i + 1];
+    const latB = slicedLats[i + 1];
+    const kmB = slicedKms[i + 1];
+    const spanKm = kmB - kmA;
+
+    if (spanKm > 0.35) {
+      const steps = Math.ceil(spanKm / 0.3);
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        densifiedLons[writeIdx] = lonA + (lonB - lonA) * t;
+        densifiedLats[writeIdx] = latA + (latB - latA) * t;
+        densifiedKms[writeIdx] = kmA + spanKm * t;
+        writeIdx++;
+      }
+    }
+
+    densifiedLons[writeIdx] = lonB;
+    densifiedLats[writeIdx] = latB;
+    densifiedKms[writeIdx] = kmB;
+    writeIdx++;
+  }
+
+  // Two-pointer O(N + M) elevation profile interpolation
+  const profile = buildElevationProfile(stage);
+  const profLen = profile.length;
+  const rawEles = new Float64Array(totalPts);
+
+  if (profLen === 1) {
+    rawEles.fill(profile[0].altitudeM);
+  } else if (profLen > 1) {
+    let pIdx = 0;
+    const lastProfIdx = profLen - 1;
+    const firstProfKm = profile[0].km;
+    const lastProfKm = profile[lastProfIdx].km;
+
+    for (let i = 0; i < totalPts; i++) {
+      const km = densifiedKms[i];
+      if (km <= firstProfKm) {
+        rawEles[i] = profile[0].altitudeM;
+        continue;
+      }
+      if (km >= lastProfKm) {
+        rawEles[i] = profile[lastProfIdx].altitudeM;
+        continue;
+      }
+      while (pIdx < lastProfIdx - 1 && profile[pIdx + 1].km < km) {
+        pIdx++;
+      }
+      const a = profile[pIdx];
+      const b = profile[pIdx + 1];
+      const span = Math.max(0.0001, b.km - a.km);
+      const t = Math.max(0, Math.min(1, (km - a.km) / span));
+      rawEles[i] = a.altitudeM + (b.altitudeM - a.altitudeM) * t;
+    }
+  }
+
+  // Light 3-tap smoothing on interior points to avoid step artifacts in virtual cycling apps
+  const smoothedEles = new Float64Array(totalPts);
+  smoothedEles[0] = rawEles[0];
+  if (totalPts > 1) {
+    smoothedEles[totalPts - 1] = rawEles[totalPts - 1];
+  }
+  for (let i = 1; i < totalPts - 1; i++) {
+    smoothedEles[i] = rawEles[i - 1] * 0.2 + rawEles[i] * 0.6 + rawEles[i + 1] * 0.2;
+  }
+
+  const coordinates: [number, number][] = new Array(totalPts);
+  let elevationGainM = 0;
+  let elevationLossM = 0;
+  let minEleM = Infinity;
+  let maxEleM = -Infinity;
+
+  for (let i = 0; i < totalPts; i++) {
+    const eleM = round1(smoothedEles[i]);
+    if (eleM < minEleM) minEleM = eleM;
+    if (eleM > maxEleM) maxEleM = eleM;
+
+    if (i > 0) {
+      const dEle = smoothedEles[i] - smoothedEles[i - 1];
+      if (dEle > 0) elevationGainM += dEle;
+      else elevationLossM += -dEle;
+    }
+
+    coordinates[i] = [round5(densifiedLons[i]), round5(densifiedLats[i])];
+  }
+
+  const climbsInSegment = stage.climbs.filter(
+    (c) => c.kmMarker >= clampedStart - 0.3 && c.kmMarker <= clampedEnd + 0.3,
+  );
+
+  return {
+    clampedStart,
+    clampedEnd,
+    startKm: round1(clampedStart),
+    endKm: round1(clampedEnd),
+    distanceKm: round1(clampedEnd - clampedStart),
+    elevationGainM: Math.round(elevationGainM),
+    elevationLossM: Math.round(elevationLossM),
+    minEleM: Math.round(minEleM),
+    maxEleM: Math.round(maxEleM),
+    pointCount: totalPts,
+    coordinates,
+    densifiedKms,
+    smoothedEles,
+    climbsInSegment,
+  };
+}
+
+/**
+ * Lightweight preview slice for interactive sliders & 3D map highlighting,
+ * with zero Date/toISOString allocations.
+ */
+export function extractStageSegmentPreview(
+  edition: TourEdition,
+  stage: Stage,
+  startKm: number,
+  endKm: number,
+): StageSegmentPreview {
+  const core = computeStageSegmentCore(edition, stage, startKm, endKm);
+  return {
+    startKm: core.startKm,
+    endKm: core.endKm,
+    distanceKm: core.distanceKm,
+    elevationGainM: core.elevationGainM,
+    elevationLossM: core.elevationLossM,
+    minEleM: core.minEleM,
+    maxEleM: core.maxEleM,
+    pointCount: core.pointCount,
+    coordinates: core.coordinates,
+    climbsInSegment: core.climbsInSegment,
+  };
 }
 
 /**
@@ -92,136 +404,52 @@ export function extractStageSegment(
   startKm: number,
   endKm: number,
 ): StageSegmentData {
-  const routed = edition.stageRoutes[String(stage.number)];
-  const rawCoords = routed?.length >= 2 ? routed : stage.waypoints;
-
-  const cumGeo: number[] = [0];
-  for (let i = 1; i < rawCoords.length; i++) {
-    cumGeo.push(cumGeo[i - 1] + haversineKm(rawCoords[i - 1], rawCoords[i]));
-  }
-  const totalGeo = cumGeo[cumGeo.length - 1];
-  const kmVertices = rawCoords.map((_, idx) =>
-    totalGeo > 0
-      ? (cumGeo[idx] / totalGeo) * stage.distanceKm
-      : (idx / Math.max(1, rawCoords.length - 1)) * stage.distanceKm,
-  );
-
-  const clampedStart = Math.max(0, Math.min(stage.distanceKm - 0.5, startKm));
-  const clampedEnd = Math.max(
-    Math.min(stage.distanceKm, clampedStart + 0.5),
-    Math.min(stage.distanceKm, endKm),
-  );
-
-  const sliced: { coord: [number, number]; km: number }[] = [
-    {
-      coord: interpolateCoordAtKm(rawCoords, kmVertices, clampedStart),
-      km: clampedStart,
-    },
-  ];
-
-  for (let i = 0; i < rawCoords.length; i++) {
-    const k = kmVertices[i];
-    if (k > clampedStart + 0.01 && k < clampedEnd - 0.01) {
-      sliced.push({ coord: rawCoords[i], km: k });
-    }
-  }
-
-  sliced.push({
-    coord: interpolateCoordAtKm(rawCoords, kmVertices, clampedEnd),
-    km: clampedEnd,
-  });
-
-  // Subdivide spans > 0.35 km so smart trainers & bike computers get smooth elevation steps
-  const densified: { coord: [number, number]; km: number }[] = [sliced[0]];
-  for (let i = 0; i < sliced.length - 1; i++) {
-    const a = sliced[i];
-    const b = sliced[i + 1];
-    const spanKm = b.km - a.km;
-    if (spanKm > 0.35) {
-      const steps = Math.ceil(spanKm / 0.3);
-      for (let s = 1; s < steps; s++) {
-        const t = s / steps;
-        densified.push({
-          coord: [
-            a.coord[0] + (b.coord[0] - a.coord[0]) * t,
-            a.coord[1] + (b.coord[1] - a.coord[1]) * t,
-          ],
-          km: a.km + spanKm * t,
-        });
-      }
-    }
-    densified.push(b);
-  }
-
-  const profile = buildElevationProfile(stage);
-  const rawEles = densified.map((p) => interpolateElevationAtKm(profile, p.km));
-
-  // Light 3-tap smoothing on interior points to avoid step artifacts in virtual cycling apps
-  const smoothedEles = rawEles.map((val, idx) => {
-    if (idx === 0 || idx === rawEles.length - 1) return val;
-    return rawEles[idx - 1] * 0.2 + val * 0.6 + rawEles[idx + 1] * 0.2;
-  });
+  const core = computeStageSegmentCore(edition, stage, startKm, endKm);
+  const totalPts = core.pointCount;
 
   const stageStartMs = new Date(`${stage.dateIso}T${stage.startTimeCest}:00+02:00`).getTime();
-  let currentMs = stageStartMs + Math.round((clampedStart / 38) * 3600 * 1000);
+  let currentMs = stageStartMs + Math.round((core.clampedStart / 38) * 3600 * 1000);
+  const firstMs = currentMs;
 
-  let elevationGainM = 0;
-  let elevationLossM = 0;
-  let minEleM = Infinity;
-  let maxEleM = -Infinity;
-
-  const trackpoints: RouteTrackpoint[] = densified.map((pt, idx) => {
-    const eleM = Number(smoothedEles[idx].toFixed(1));
-    if (eleM < minEleM) minEleM = eleM;
-    if (eleM > maxEleM) maxEleM = eleM;
-
-    if (idx > 0) {
-      const dKm = Math.max(0.001, pt.km - densified[idx - 1].km);
-      const dEle = smoothedEles[idx] - smoothedEles[idx - 1];
-      if (dEle > 0) elevationGainM += dEle;
-      else elevationLossM += Math.abs(dEle);
-
+  const trackpoints: RouteTrackpoint[] = new Array(totalPts);
+  for (let i = 0; i < totalPts; i++) {
+    const km = core.densifiedKms[i];
+    if (i > 0) {
+      const dKm = Math.max(0.001, km - core.densifiedKms[i - 1]);
+      const dEle = core.smoothedEles[i] - core.smoothedEles[i - 1];
       const gradPct = (dEle / (dKm * 1000)) * 100;
       const speedKmh = Math.max(11, Math.min(56, 38 - gradPct * 2.1));
       const dtMs = Math.max(1000, Math.round((dKm / speedKmh) * 3600 * 1000));
       currentMs += dtMs;
     }
 
-    return {
-      lon: Number(pt.coord[0].toFixed(5)),
-      lat: Number(pt.coord[1].toFixed(5)),
-      kmFromStageStart: Number(pt.km.toFixed(3)),
-      kmInSegment: Number((pt.km - clampedStart).toFixed(3)),
-      eleM,
-      timeIso: new Date(currentMs).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    trackpoints[i] = {
+      lon: core.coordinates[i][0],
+      lat: core.coordinates[i][1],
+      kmFromStageStart: round3(km),
+      kmInSegment: round3(km - core.clampedStart),
+      eleM: round1(core.smoothedEles[i]),
+      timeIso: `${new Date(currentMs).toISOString().slice(0, 19)}Z`,
     };
-  });
+  }
 
-  const totalDurationSec = Math.max(
-    1,
-    Math.round(
-      (new Date(trackpoints[trackpoints.length - 1].timeIso).getTime() -
-        new Date(trackpoints[0].timeIso).getTime()) /
-        1000,
-    ),
-  );
-
-  const climbsInSegment = stage.climbs.filter(
-    (c) => c.kmMarker >= clampedStart - 0.3 && c.kmMarker <= clampedEnd + 0.3,
-  );
+  const totalDurationSec =
+    totalPts > 0
+      ? Math.max(1, Math.floor(currentMs / 1000) - Math.floor(firstMs / 1000))
+      : 1;
 
   return {
-    startKm: Number(clampedStart.toFixed(1)),
-    endKm: Number(clampedEnd.toFixed(1)),
-    distanceKm: Number((clampedEnd - clampedStart).toFixed(1)),
-    elevationGainM: Math.round(elevationGainM),
-    elevationLossM: Math.round(elevationLossM),
-    minEleM: Math.round(minEleM),
-    maxEleM: Math.round(maxEleM),
+    startKm: core.startKm,
+    endKm: core.endKm,
+    distanceKm: core.distanceKm,
+    elevationGainM: core.elevationGainM,
+    elevationLossM: core.elevationLossM,
+    minEleM: core.minEleM,
+    maxEleM: core.maxEleM,
     totalDurationSec,
-    coordinates: trackpoints.map((p) => [p.lon, p.lat]),
+    coordinates: core.coordinates,
     trackpoints,
-    climbsInSegment,
+    climbsInSegment: core.climbsInSegment,
   };
 }
 
@@ -447,6 +675,8 @@ export function buildRouteGeoJson(
     2,
   );
 }
+
+export const buildGeoJson = buildRouteGeoJson;
 
 export function downloadStageRoute(
   edition: TourEdition,
