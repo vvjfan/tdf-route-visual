@@ -221,12 +221,15 @@ export function StageHUD({
           {/* Compact 3-Item Map Route Legend */}
           <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-telemetry text-[10px] text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-[2px] w-4 rounded-full bg-[var(--ink)]/70" aria-hidden="true" />
+              <span
+                className="inline-block h-[2.5px] w-4 rounded-full bg-[var(--jaune)]"
+                aria-hidden="true"
+              />
               <span>{t.stageHud.legendRoute}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-[3px] w-4 rounded-full bg-[var(--jaune)] ring-1 ring-[var(--ink)]"
+                className="inline-block h-[3.5px] w-4 rounded-full bg-[var(--jaune)] ring-[1.5px] ring-[var(--ink)]"
                 aria-hidden="true"
               />
               <span>{t.stageHud.legendActive}</span>

@@ -323,24 +323,49 @@ export function WebGLFallbackMap({
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <path
-                d={d}
-                fill="none"
-                stroke={isActive ? '#111110' : color}
-                strokeOpacity={isActive ? 1 : isHovered ? 0.95 : isMatch ? 0.62 : 0.14}
-                strokeWidth={isActive ? 6 : isHovered ? 4 : 2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle
-                cx={fx}
-                cy={fy}
-                r={isActive ? 6 : isHovered ? 4.5 : 3}
-                fill={isActive ? '#FFD400' : color}
-                stroke="#111110"
-                strokeWidth={isActive || isHovered ? 1.5 : 0.6}
-                opacity={isActive || isHovered || isMatch ? 1 : 0.25}
-              />
+              {activeStage === 0 ? (
+                <>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={isMatch || isHovered ? '#FFD400' : '#7C786E'}
+                    strokeOpacity={isHovered ? 1 : isMatch ? 0.95 : 0.2}
+                    strokeWidth={isHovered ? 3.5 : 2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle
+                    cx={fx}
+                    cy={fy}
+                    r={isHovered ? 4.5 : 3}
+                    fill={isMatch || isHovered ? '#FFD400' : '#7C786E'}
+                    stroke={isHovered ? '#111110' : 'none'}
+                    strokeWidth={isHovered ? 1.5 : 0}
+                    opacity={isHovered || isMatch ? 1 : 0.25}
+                  />
+                </>
+              ) : (
+                <>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={isActive ? '#111110' : color}
+                    strokeOpacity={isActive ? 1 : isHovered ? 0.95 : isMatch ? 0.62 : 0.14}
+                    strokeWidth={isActive ? 6 : isHovered ? 4 : 2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle
+                    cx={fx}
+                    cy={fy}
+                    r={isActive ? 6 : isHovered ? 4.5 : 3}
+                    fill={isActive ? '#FFD400' : color}
+                    stroke="#111110"
+                    strokeWidth={isActive || isHovered ? 1.5 : 0.6}
+                    opacity={isActive || isHovered || isMatch ? 1 : 0.25}
+                  />
+                </>
+              )}
             </g>
           );
         })}
