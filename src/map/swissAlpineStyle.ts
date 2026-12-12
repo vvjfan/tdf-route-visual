@@ -4,14 +4,14 @@ import type mlcontour from 'maplibre-contour';
 export type DemSourceInstance = InstanceType<typeof mlcontour.DemSource>;
 
 /**
- * Builds a bespoke Editorial Swiss-Alpine Cartography MapLibre StyleSpecification
- * combining OpenFreeMap vector tiles, AWS Terrarium 3D DEM relief & hillshading,
- * and client-side WebWorker vector contour lines.
+ * Builds a bespoke Editorial Swiss-Alpine Atlas MapLibre StyleSpecification
+ * combining OpenFreeMap vector tiles, AWS Terrarium 3D DEM relief,
+ * hypsometric color-relief, and Igor hillshading.
  */
 export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecification {
   return {
     version: 8,
-    name: 'Tour de France Swiss-Alpine Cartography',
+    name: 'Tour de France Editorial Swiss-Alpine Atlas',
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       openmaptiles: {
@@ -32,24 +32,12 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         maxzoom: 11,
         encoding: 'terrarium',
       },
-      contourSource: {
-        type: 'vector',
-        tiles: [
-          demSource.contourProtocolUrl({
-            multiplier: 1,
-            overzoom: 0,
-            thresholds: {
-              8: [250, 1000],
-              10: [100, 500],
-              12: [50, 250],
-            },
-            elevationKey: 'ele',
-            levelKey: 'level',
-            contourLayer: 'contours',
-          }),
-        ],
-        minzoom: 8,
-        maxzoom: 12,
+      colorReliefSource: {
+        type: 'raster-dem',
+        tiles: [demSource.sharedDemProtocolUrl],
+        tileSize: 256,
+        maxzoom: 11,
+        encoding: 'terrarium',
       },
     },
     terrain: {
@@ -57,12 +45,12 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
       exaggeration: 1.5,
     },
     sky: {
-      'sky-color': '#F2EFE9',
-      'horizon-color': '#EFECE5',
-      'fog-color': '#F2EFE9',
+      'sky-color': '#DCE7EE',
+      'horizon-color': '#EEECE6',
+      'fog-color': '#EFECE6',
       'sky-horizon-blend': 0.55,
       'horizon-fog-blend': 0.65,
-      'fog-ground-blend': 0.45,
+      'fog-ground-blend': 0.42,
     },
     layers: [
       {
@@ -73,14 +61,104 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         },
       },
       {
+        id: 'terrain-color-relief',
+        type: 'color-relief',
+        source: 'colorReliefSource',
+        paint: {
+          'color-relief-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.46, 8, 0.38, 12, 0.28],
+          'color-relief-color': [
+            'interpolate',
+            ['linear'],
+            ['elevation'],
+            -50,
+            '#F2EFE9',
+            0,
+            '#F2EFE9',
+            250,
+            '#EEEAE0',
+            650,
+            '#E6E0D3',
+            1200,
+            '#DDD6C8',
+            1850,
+            '#D4CEC2',
+            2500,
+            '#DAD9D8',
+            3200,
+            '#F3F6F8',
+            4800,
+            '#FFFFFF',
+          ],
+        },
+      },
+      {
+        id: 'landcover-farmland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        minzoom: 8.5,
+        filter: ['==', ['get', 'class'], 'farmland'],
+        paint: {
+          'fill-color': '#ECE7DB',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.0, 10.5, 0.42],
+        },
+      },
+      {
+        id: 'landcover-grass',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'grass'],
+        paint: {
+          'fill-color': '#E2E9DC',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.35, 10, 0.58],
+        },
+      },
+      {
         id: 'landcover-wood',
         type: 'fill',
         source: 'openmaptiles',
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'wood'],
         paint: {
-          'fill-color': '#E8E3D8',
-          'fill-opacity': 0.5,
+          'fill-color': '#D3DFCE',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.52, 8, 0.68, 12, 0.74],
+        },
+      },
+      {
+        id: 'landcover-wetland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        minzoom: 7,
+        filter: ['==', ['get', 'class'], 'wetland'],
+        paint: {
+          'fill-color': '#D3DFDC',
+          'fill-opacity': 0.55,
+        },
+      },
+      {
+        id: 'landcover-sand',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        minzoom: 7,
+        filter: ['==', ['get', 'class'], 'sand'],
+        paint: {
+          'fill-color': '#EAE3D2',
+          'fill-opacity': 0.68,
+        },
+      },
+      {
+        id: 'landcover-rock',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        minzoom: 7,
+        filter: ['==', ['get', 'class'], 'rock'],
+        paint: {
+          'fill-color': '#DCD8CF',
+          'fill-opacity': 0.58,
         },
       },
       {
@@ -90,8 +168,63 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'ice'],
         paint: {
-          'fill-color': '#FFFFFF',
-          'fill-opacity': 0.78,
+          'fill-color': '#F4F8FA',
+          'fill-opacity': 0.86,
+        },
+      },
+      {
+        id: 'park-fill',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'park',
+        minzoom: 6,
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: {
+          'fill-color': '#CFE0D0',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.22, 11, 0.3],
+        },
+      },
+      {
+        id: 'park-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'park',
+        minzoom: 7.5,
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: {
+          'line-color': 'rgba(27, 122, 67, 0.26)',
+          'line-width': 0.85,
+          'line-dasharray': [3, 2],
+        },
+      },
+      {
+        id: 'landuse-urban',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        minzoom: 6.5,
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['residential', 'commercial', 'industrial', 'retail', 'suburb']],
+        ],
+        paint: {
+          'fill-color': '#E6E0D6',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6.5, 0.28, 10, 0.58],
+        },
+      },
+      {
+        id: 'hillshade',
+        type: 'hillshade',
+        source: 'hillshadeSource',
+        paint: {
+          'hillshade-method': 'igor',
+          'hillshade-exaggeration': 0.42,
+          'hillshade-illumination-direction': 315,
+          'hillshade-illumination-anchor': 'viewport',
+          'hillshade-shadow-color': 'rgba(92, 86, 76, 0.55)',
+          'hillshade-highlight-color': 'rgba(255, 253, 248, 0.52)',
+          'hillshade-accent-color': 'rgba(138, 130, 118, 0.32)',
         },
       },
       {
@@ -100,17 +233,31 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         source: 'openmaptiles',
         'source-layer': 'water',
         paint: {
-          'fill-color': '#DDD7CB',
+          'fill-color': '#C9DCE8',
         },
       },
       {
-        id: 'water-outline',
+        id: 'water-inland-outline',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'water',
+        filter: ['!=', ['get', 'class'], 'ocean'],
         paint: {
-          'line-color': 'rgba(17, 17, 16, 0.26)',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 12, 1.2],
+          'line-color': 'rgba(116, 152, 178, 0.48)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 12, 1.0],
+        },
+      },
+      {
+        id: 'waterway-stream',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 10.5,
+        filter: ['==', ['get', 'class'], 'stream'],
+        paint: {
+          'line-color': '#9ABBD0',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 0.5, 14, 1.1],
+          'line-opacity': 0.52,
         },
       },
       {
@@ -120,65 +267,9 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         'source-layer': 'waterway',
         filter: ['in', ['get', 'class'], ['literal', ['river', 'canal']]],
         paint: {
-          'line-color': '#858E94',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 12, 1.8],
-          'line-opacity': 0.62,
-        },
-      },
-      {
-        id: 'hillshade',
-        type: 'hillshade',
-        source: 'hillshadeSource',
-        paint: {
-          'hillshade-exaggeration': 0.44,
-          'hillshade-illumination-direction': 315,
-          'hillshade-shadow-color': '#8B8478',
-          'hillshade-highlight-color': '#FFFFFF',
-          'hillshade-accent-color': '#A39B8E',
-        },
-      },
-      {
-        id: 'contours-minor',
-        type: 'line',
-        source: 'contourSource',
-        'source-layer': 'contours',
-        minzoom: 9.5,
-        filter: ['==', ['get', 'level'], 0],
-        paint: {
-          'line-color': 'rgba(17, 17, 16, 0.13)',
-          'line-width': 0.65,
-        },
-      },
-      {
-        id: 'contours-major',
-        type: 'line',
-        source: 'contourSource',
-        'source-layer': 'contours',
-        minzoom: 8,
-        filter: ['>', ['get', 'level'], 0],
-        paint: {
-          'line-color': 'rgba(17, 17, 16, 0.30)',
-          'line-width': 1.15,
-        },
-      },
-      {
-        id: 'contour-labels',
-        type: 'symbol',
-        source: 'contourSource',
-        'source-layer': 'contours',
-        minzoom: 10.5,
-        filter: ['>', ['get', 'level'], 0],
-        layout: {
-          'symbol-placement': 'line',
-          'text-field': ['concat', ['to-string', ['get', 'ele']], ' m'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 9.5,
-          'text-max-angle': 25,
-        },
-        paint: {
-          'text-color': '#5C5953',
-          'text-halo-color': '#F2EFE9',
-          'text-halo-width': 1.4,
+          'line-color': '#8BB1C8',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.45, 9, 1.1, 13, 2.2],
+          'line-opacity': 0.78,
         },
       },
       {
@@ -186,15 +277,31 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 10,
+        minzoom: 9.5,
         filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary']]],
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
         },
         paint: {
-          'line-color': 'rgba(17, 17, 16, 0.11)',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 14, 1.4],
+          'line-color': 'rgba(122, 116, 105, 0.34)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9.5, 0.5, 14, 1.4],
+        },
+      },
+      {
+        id: 'roads-major-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 7,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': 'rgba(116, 110, 99, 0.30)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.0, 11, 2.4, 14, 4.0],
         },
       },
       {
@@ -202,15 +309,32 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 7.5,
+        minzoom: 7,
         filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
         },
         paint: {
-          'line-color': 'rgba(17, 17, 16, 0.16)',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7.5, 0.5, 13, 1.8],
+          'line-color': '#FAF8F4',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 11, 1.4, 14, 2.6],
+        },
+      },
+      {
+        id: 'boundary-region',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        minzoom: 6,
+        filter: [
+          'all',
+          ['==', ['get', 'admin_level'], 4],
+          ['==', ['get', 'maritime'], 0],
+        ],
+        paint: {
+          'line-color': 'rgba(17, 17, 16, 0.14)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 11, 0.95],
+          'line-dasharray': [2, 3],
         },
       },
       {
@@ -225,8 +349,70 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         ],
         paint: {
           'line-color': 'rgba(17, 17, 16, 0.34)',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 10, 1.5],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 10, 1.5],
           'line-dasharray': [4, 3],
+        },
+      },
+      {
+        id: 'water-name-sea',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'water_name',
+        minzoom: 3.5,
+        filter: ['in', ['get', 'class'], ['literal', ['ocean', 'sea', 'bay', 'strait']]],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3.5, 9.5, 7, 12.5],
+          'text-letter-spacing': 0.22,
+          'text-transform': 'uppercase',
+          'text-max-width': 8,
+        },
+        paint: {
+          'text-color': '#52728A',
+          'text-halo-color': 'rgba(201, 220, 232, 0.85)',
+          'text-halo-width': 1.5,
+        },
+      },
+      {
+        id: 'water-name-lake',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'water_name',
+        minzoom: 7,
+        filter: ['==', ['get', 'class'], 'lake'],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 9.5, 12, 11.5],
+          'text-letter-spacing': 0.06,
+        },
+        paint: {
+          'text-color': '#4B6B82',
+          'text-halo-color': 'rgba(201, 220, 232, 0.88)',
+          'text-halo-width': 1.4,
+        },
+      },
+      {
+        id: 'place-country',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 3,
+        maxzoom: 8,
+        filter: ['==', ['get', 'class'], 'country'],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 9.5, 6.5, 12.5],
+          'text-letter-spacing': 0.24,
+          'text-transform': 'uppercase',
+          'text-padding': 12,
+        },
+        paint: {
+          'text-color': 'rgba(58, 56, 51, 0.58)',
+          'text-halo-color': 'rgba(242, 239, 233, 0.82)',
+          'text-halo-width': 1.6,
         },
       },
       {
@@ -234,7 +420,7 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'mountain_peak',
-        minzoom: 9.5,
+        minzoom: 9,
         filter: ['<=', ['coalesce', ['get', 'rank'], 10], 4],
         layout: {
           'text-field': [
@@ -256,8 +442,31 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
           'text-padding': 6,
         },
         paint: {
+          'text-color': '#4F4B44',
+          'text-halo-color': 'rgba(246, 243, 238, 0.92)',
+          'text-halo-width': 1.5,
+        },
+      },
+      {
+        id: 'place-village',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 10.5,
+        filter: [
+          'all',
+          ['==', ['get', 'class'], 'village'],
+          ['<=', ['coalesce', ['get', 'rank'], 10], 4],
+        ],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 9.5, 13.5, 11],
+          'text-padding': 6,
+        },
+        paint: {
           'text-color': '#5C5953',
-          'text-halo-color': '#F2EFE9',
+          'text-halo-color': 'rgba(246, 243, 238, 0.9)',
           'text-halo-width': 1.5,
         },
       },
@@ -281,8 +490,8 @@ export function buildSwissAlpineStyle(demSource: DemSourceInstance): StyleSpecif
           'text-padding': 8,
         },
         paint: {
-          'text-color': '#3A3833',
-          'text-halo-color': '#F2EFE9',
+          'text-color': '#34322E',
+          'text-halo-color': 'rgba(246, 243, 238, 0.92)',
           'text-halo-width': 1.8,
         },
       },
